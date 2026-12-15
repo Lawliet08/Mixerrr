@@ -435,3 +435,53 @@ body.dragging #drop-hint { display: flex; }
 .inst-grid button.loading::after { content: ''; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line2); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
 
 .credits { font-size: 12px; color: var(--muted, #8a8f98); margin: 10px 0 0; }
+
+/* ---------- export ---------- */
+dialog.export { width: min(520px, calc(100vw - 24px)); }
+.seg { display: flex; background: var(--surface2); border: 1px solid var(--line2); border-radius: 12px; padding: 3px; gap: 3px; }
+.seg button { flex: 1; border: 0; background: transparent; border-radius: 9px; padding: 8px 6px; font-size: 13px; color: var(--muted); }
+.seg button.on { background: var(--accent); color: #fff; font-weight: 600; }
+.exp-label { margin: 16px 0 8px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.fmt-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.fmt-grid button { min-width: 0; white-space: normal; overflow: hidden; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line2); background: var(--surface2); min-height: 64px; }
+.fmt-grid button b { display: block; font-size: 15px; }
+.fmt-grid button small { display: block; color: var(--muted); font-size: 11px; line-height: 1.3; margin-top: 3px; }
+.fmt-grid button.on { border-color: var(--accent); background: rgba(124, 92, 255, 0.16); box-shadow: inset 0 0 0 1px var(--accent); }
+.fmt-grid button:disabled { opacity: 0.4; }
+.exp-opts { display: flex; gap: 10px; margin-top: 14px; }
+.exp-opts label { flex: 1; display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+.exp-opts select { width: 100%; color: var(--text); }
+.exp-opts[hidden] { display: none; }
+.exp-details { margin-top: 14px; border: 1px solid var(--line2); border-radius: 12px; padding: 0 12px; }
+.exp-details summary { cursor: pointer; padding: 11px 0; display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; list-style: none; }
+.exp-details summary::-webkit-details-marker { display: none; }
+.exp-details summary::after { content: '▾'; color: var(--muted); }
+.exp-details[open] summary::after { content: '▴'; }
+.exp-details summary small { color: var(--muted); flex: 1; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.exp-meta { display: flex; gap: 14px; padding-bottom: 12px; align-items: flex-start; }
+.exp-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.exp-fields small { color: var(--muted); font-size: 11px; line-height: 1.4; }
+.exp-meta label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+.exp-meta input { color: var(--text); }
+.cover-pick { width: 112px; flex: none; display: flex; flex-direction: column; gap: 6px; }
+.cover-pick img { width: 112px; height: 112px; border-radius: 10px; object-fit: cover; background: var(--surface2); border: 1px solid var(--line2); }
+.cover-pick img:not([src]), .cover-pick img[src=""] { visibility: hidden; }
+.cover-pick .chips { gap: 4px; }
+.cover-pick .chips button { padding: 4px 8px; font-size: 11px; }
+.cover-pick .chips button.on { border-color: var(--accent); color: #fff; background: rgba(124, 92, 255, 0.25); }
+.exp-note { color: var(--muted); font-size: 12px; min-height: 1em; margin: 12px 0 0; }
+@media (max-width: 520px) {
+  .fmt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .exp-meta { flex-direction: column; align-items: stretch; }
+  .cover-pick { width: auto; flex-direction: row; align-items: center; }
+  .cover-pick img { width: 72px; height: 72px; }
+  .cover-pick .chips { flex-direction: column; }
+}
+dialog.export menu { position: sticky; bottom: -20px; margin: 14px -22px -20px; padding: 12px 22px 16px; background: linear-gradient(to bottom, rgba(0, 0, 0, 0), var(--surface) 30%); }
+@media (max-height: 520px) {
+  dialog.export menu { bottom: -14px; margin: 10px -16px -14px; padding: 10px 16px 12px; }
+  .fmt-grid button { min-height: 0; padding: 7px 10px; }
+  .fmt-grid button small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .exp-label { margin: 10px 0 6px; }
+  .exp-opts { margin-top: 10px; }
+}

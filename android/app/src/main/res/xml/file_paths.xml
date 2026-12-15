@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Where shared exports can live on Android 9 and older (newer versions share MediaStore URIs). -->
+<paths>
+    <external-path name="downloads" path="Download/Mixerrr/" />
+    <external-files-path name="music" path="Music/" />
+</paths>

@@ -31,7 +31,7 @@
     <div class="tb-right">
       <button id="btn-undo" class="icon ghost" title="Undo (Ctrl+Z)">↶</button>
       <button id="btn-redo" class="icon ghost" title="Redo (Ctrl+Shift+Z)">↷</button>
-      <button id="btn-export" class="primary" title="Save your song as a WAV file">Export</button>
+      <button id="btn-export" class="primary" title="Save your song as WAV, MP3, M4A, FLAC, OGG or MIDI">Export</button>
     </div>
   </header>
 
@@ -63,7 +63,9 @@
     <div class="drawer-head"><span class="logo"></span><b>Mixerrr</b></div>
     <button data-menu="projects">🗂 My projects</button>
     <button data-menu="new">✚ New project</button>
-    <button data-menu="import">📂 Import audio</button>
+    <button data-menu="import">📂 Import audio or MIDI</button>
+    <button data-menu="backup">💾 Back up this project</button>
+    <button data-menu="restore">📥 Open a backup</button>
     <button data-menu="settings">⚙ Recording settings</button>
     <button data-menu="help">❓ How it works</button>
   </aside>
@@ -117,13 +119,44 @@
     </form>
   </dialog>
 
-  <dialog id="dlg-export">
+  <dialog id="dlg-export" class="export">
     <form method="dialog">
-      <h2>Export</h2>
-      <label class="row radio"><input type="radio" name="exp" value="song" checked><span><b>Whole song</b><small>Everything, mixed down</small></span></label>
-      <label class="row radio"><input type="radio" name="exp" value="loop"><span><b>Loop region</b><small>Just the highlighted part</small></span></label>
-      <label class="row radio"><input type="radio" name="exp" value="stems"><span><b>Stems</b><small>One file per track</small></span></label>
-      <menu><button value="cancel">Cancel</button><button value="ok" class="primary">Export WAV</button></menu>
+      <header><h2>Export</h2><button value="cancel" class="icon ghost" aria-label="Close">✕</button></header>
+      <div class="seg" id="exp-what" role="radiogroup">
+        <button type="button" data-what="song">Whole song</button>
+        <button type="button" data-what="loop">Loop section</button>
+        <button type="button" data-what="stems">Stems</button>
+      </div>
+      <div class="exp-label">Format</div>
+      <div class="fmt-grid" id="exp-formats"></div>
+      <div class="exp-opts" id="exp-opts">
+        <label>Quality <select id="exp-quality"></select></label>
+        <label>Sample rate <select id="exp-rate"></select></label>
+      </div>
+      <details class="exp-details" id="exp-details">
+        <summary><span>Song details</span><small id="exp-details-sum"></small></summary>
+        <div class="exp-meta">
+          <div class="cover-pick">
+            <img id="exp-cover" alt="Cover art">
+            <div class="chips">
+              <button type="button" data-cover="auto">Auto</button>
+              <button type="button" data-cover="pick">Choose picture…</button>
+              <button type="button" data-cover="none">None</button>
+            </div>
+          </div>
+          <div class="exp-fields">
+            <label>Title <input id="exp-title" maxlength="80" autocomplete="off"></label>
+            <label>Artist <input id="exp-artist" maxlength="80" autocomplete="off" placeholder="Your name"></label>
+            <small>Saved into the file, so music players show your title, name and cover.</small>
+          </div>
+        </div>
+      </details>
+      <p class="exp-note" id="exp-note"></p>
+      <menu>
+        <button type="button" id="exp-share" hidden>Share…</button>
+        <button value="ok" class="primary" id="exp-save">Save</button>
+      </menu>
+      <input type="file" id="exp-cover-file" accept="image/*" hidden>
     </form>
   </dialog>
 
@@ -155,6 +188,7 @@
         <li><b>Sound</b> changes the selected track's instrument and effects (EQ, compressor, echo, reverb).</li>
         <li><b>Mix</b> sets every track's level and pan. <b>Play</b> is a keyboard / drum pads.</li>
         <li>On audio clips, the Edit tab has <b>AI tools</b>: remove or isolate vocals, clean up noise, auto-tune, and turn audio into notes or drums.</li>
+        <li><b>Export</b> saves your song, the loop or each track as WAV, MP3, M4A, FLAC, OGG or MIDI, with your title, name and cover art. The menu can <b>back up</b> a whole project to one file.</li>
       </ol>
       <table class="keys">
         <tr><td>Space</td><td>Play / pause</td></tr>
@@ -164,7 +198,7 @@
         <tr><td>Ctrl+Z / Ctrl+Shift+Z</td><td>Undo / redo</td></tr>
         <tr><td>A W S E D F…</td><td>Play notes · Z / X octave</td></tr>
       </table>
-      <p class="credits">Instrument sounds: MuseScore General SoundFont by S. Christian Collins (MIT; parts CC0 / public domain).</p>
+      <p class="credits">Instrument sounds: MuseScore General SoundFont by S. Christian Collins (MIT; parts CC0 / public domain). MP3 and OGG encoding: LAME (LGPL) and libvorbis (BSD) via wasm-media-encoders (MIT).</p>
       <menu><button value="ok" class="primary">Got it</button></menu>
     </form>
   </dialog>
@@ -172,7 +206,7 @@
   <div id="busy" class="busy" hidden><div class="busy-card"><div class="spinner"></div><b id="busy-text">Working…</b><div class="bar"><i id="busy-bar"></i></div></div></div>
   <div id="toast"></div>
   <div id="drop-hint">Drop audio files to add them</div>
-  <input type="file" id="file-input" accept="audio/*" multiple hidden>
+  <input type="file" id="file-input" accept="audio/*,.mid,.midi,audio/midi,.mixerrr" multiple hidden>
 
   <script type="module" src="js/main.js"></script>
 </body>

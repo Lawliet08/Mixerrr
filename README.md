@@ -39,8 +39,24 @@ loop and mix it.
 - **Sound & mix.** Per track: any instrument or kit, one-tap sound presets (Vocal polish, Radio
   voice, Big room, Punchy drums, Lo-fi…), 3-band EQ, compressor, drive, tempo-synced echo and
   reverb. A Mix tab with faders, pan, mute/solo and meters, plus a master limiter.
-- **Export** the whole song, the loop region, or stems (one WAV per track).
-- **Projects.** Keep as many songs as you like. Everything autosaves in the browser.
+- **Export in any format.** The whole song, the loop section, or stems (one file per track,
+  packed in a .zip), as:
+  - **WAV**: 16-bit, 24-bit or 32-bit float, at 44.1, 48 or 96 kHz
+  - **MP3**: 128–320 kbps, gapless (players and DAWs trim the encoder delay, so stems line up)
+  - **M4A (AAC)**: 128–320 kbps, using the browser's or the phone's own AAC encoder
+  - **FLAC**: lossless 16- or 24-bit, up to 96 kHz, with an MD5 checksum
+  - **OGG (Vorbis)**: three quality levels
+  - **MIDI**: every instrument and drum part with its General MIDI sound, for FL Studio,
+    GarageBand, Ableton or any DAW
+
+  Title, artist, BPM and cover art (your own picture, or one drawn from the song title) are
+  written into every audio file. 16-bit exports are dithered, and the same song always
+  exports to the same audio. On Android, **Share** sends the file straight to WhatsApp, Drive,
+  email and other apps.
+- **Import MIDI.** Open a .mid file and each part becomes an editable instrument or drum track.
+- **Projects.** Keep as many songs as you like. Everything autosaves in the browser. **Back up**
+  a project to one `.mixerrr` file (the arrangement plus lossless FLAC audio) and open it on
+  any other device.
 - **Undo/redo** for every edit, including audio processing.
 
 ## Run it
@@ -61,8 +77,8 @@ Use **headphones** when recording over a beat. On speakers, the beat leaks into 
 
 The `android/` folder wraps Mixerrr in a native Android app (Android 8.0+). It runs the same
 web code in a WebView, with a phone-friendly landscape layout and touch support. It also
-handles the microphone permission, picks audio files to import, and saves exported WAVs to
-`Downloads/Mixerrr`.
+handles the microphone permission, picks audio, MIDI and backup files to import, saves exports
+to `Downloads/Mixerrr`, opens the share sheet, and encodes M4A with the phone's own AAC encoder.
 
 To build the APK you need JDK 17+ and the Android SDK (platform 35):
 
@@ -114,6 +130,8 @@ js/
   analysis/worker.js  runs dsp.js off the main thread
   compose.js          chord picking, bass and drum generation
   ui/                 timeline, edit / sound / mix / play tabs, piano roll, step sequencer
+export/             WAV, FLAC, MP3, OGG, M4A, MIDI and ZIP writers, song details and cover art
+  vendor/             LAME MP3 and Ogg Vorbis encoders (WebAssembly)
 samples/              one MP3 per instrument / kit + index.json (zones, loop points)
 tools/build_samples.py renders samples/ from a SoundFont
 tests/                unit tests for the analysis and clip math (npm test)
@@ -134,3 +152,10 @@ sudo apt-get install fluidsynth ffmpeg musescore-general-soundfont-lossless
 ```bash
 python3 tools/build_samples.py
 ```
+
+### Encoders
+
+FLAC, WAV, M4A packaging, MIDI and ZIP are written from scratch in `js/export/`. MP3 and Ogg
+Vorbis use [wasm-media-encoders](https://github.com/arseneyr/wasm-media-encoders) (MIT), which
+compiles LAME (LGPL) and libvorbis (BSD) to WebAssembly. It ships unmodified as its own file in
+`js/vendor/` (see `js/vendor/LICENSES.txt`).

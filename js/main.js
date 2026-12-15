@@ -15,6 +15,7 @@ import * as C from './controller.js';
 import { loadIndex, ensureAll } from './audio/sampler.js';
 import { registerSampled } from './audio/instruments.js';
 import { soundsOf } from './audio/engine.js';
+import { initExport, openExport } from './ui/exportview.js';
 
 const $ = (id) => document.getElementById(id);
 const SETTINGS = ['rawMic', 'latencyMs', 'autoClean', 'countIn', 'metronome'];
@@ -190,9 +191,12 @@ function wire() {
   };
 
   // export
-  $('btn-export').onclick = () => $('dlg-export').showModal();
-  $('dlg-export').addEventListener('close', () => {
-    if ($('dlg-export').returnValue === 'ok') C.exportMix(document.querySelector('input[name=exp]:checked').value);
+  initExport();
+  $('btn-export').onclick = () => openExport();
+  on('open-project', async (p) => {
+    await saveNow();
+    await openProject(p, true);
+    saveNow();
   });
 
   // create sheet
@@ -214,6 +218,8 @@ function wire() {
     if (a === 'projects') openProjects();
     else if (a === 'new') newProj();
     else if (a === 'import') pickFiles();
+    else if (a === 'backup') C.backupProject();
+    else if (a === 'restore') pickFiles();
     else if (a === 'settings') {
       $('set-raw').checked = ui.rawMic;
       $('set-autoclean').checked = !!ui.autoClean;
@@ -295,7 +301,7 @@ function wire() {
     e.preventDefault();
     dragDepth = 0;
     document.body.classList.remove('dragging');
-    const files = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith('audio') || /\.(wav|mp3|ogg|m4a|flac|aac|webm)$/i.test(f.name));
+    const files = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith('audio') || /\.(wav|mp3|ogg|m4a|flac|aac|webm|opus|mid|midi|mixerrr)$/i.test(f.name));
     if (!files.length) return;
     const lane = document.elementFromPoint(e.clientX, e.clientY)?.closest('.lane');
     const t = lane && findTrack(lane.dataset.track);

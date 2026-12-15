@@ -5,6 +5,10 @@ import android.app.Activity;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.ClipData;
+import android.media.MediaCodec;
+import android.media.MediaCodecInfo;
+import android.media.MediaFormat;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -27,12 +31,14 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import androidx.core.content.FileProvider;
 import androidx.webkit.WebViewAssetLoader;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
 
 /**
  * Hosts the Mixerrr web app in a WebView. The bundled files are served from
@@ -121,10 +127,18 @@ public class MainActivity extends Activity {
                 pendingFiles = callback;
                 Intent i = new Intent(Intent.ACTION_GET_CONTENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("audio/*");
-                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                boolean images = false;
+                for (String t : params.getAcceptTypes()) if (t != null && t.startsWith("image")) images = true;
+                if (images) {
+                    i.setType("image/*");
+                } else {
+                    // audio, MIDI files and .mixerrr backups (which have no registered type)
+                    i.setType("*/*");
+                    i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*", "audio/midi", "audio/x-midi", "application/zip", "application/octet-stream"});
+                }
+                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 try {
-                    startActivityForResult(Intent.createChooser(i, "Choose audio"), REQ_FILES);
+                    startActivityForResult(Intent.createChooser(i, images ? "Choose a picture" : "Choose a file"), REQ_FILES);
                 } catch (Exception e) {
                     pendingFiles = null;
                     return false;
@@ -221,18 +235,25 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    /** Lets the page save exported WAV files (WebView can't download blob: URLs). */
+    /**
+     * Lets the page save and share exported files (WebView can't download blob: URLs), and
+     * encode AAC with the phone's own encoder for .m4a export.
+     */
     private class Bridge {
         private File temp;
         private OutputStream tempOut;
         private String name;
+        private String mime = "application/octet-stream";
+        private Uri lastUri;
+        private String lastMime;
 
         @JavascriptInterface
-        public synchronized void beginFile(String fileName) {
+        public synchronized void beginFile(String fileName, String mimeType) {
             closeTemp();
             name = fileName.replaceAll("[\\\\/:*?\"<>|]", "_");
+            mime = mimeType == null || mimeType.isEmpty() ? "application/octet-stream" : mimeType;
             try {
-                temp = File.createTempFile("export", ".wav", getCacheDir());
+                temp = File.createTempFile("export", ".tmp", getCacheDir());
                 tempOut = new FileOutputStream(temp);
             } catch (IOException e) {
                 Log.e(TAG, "beginFile", e);
@@ -262,13 +283,14 @@ public class MainActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= 29) {
                     ContentValues v = new ContentValues();
                     v.put(MediaStore.Downloads.DISPLAY_NAME, name);
-                    v.put(MediaStore.Downloads.MIME_TYPE, "audio/wav");
+                    v.put(MediaStore.Downloads.MIME_TYPE, mime);
                     v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Mixerrr");
                     Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                     if (uri == null) return "";
                     try (OutputStream out = getContentResolver().openOutputStream(uri)) {
                         copy(temp, out);
                     }
+                    lastUri = uri;
                     where = "Downloads/Mixerrr/" + name;
                 } else {
                     File dir;
@@ -285,8 +307,14 @@ public class MainActivity extends Activity {
                     try (OutputStream out = new FileOutputStream(dest)) {
                         copy(temp, out);
                     }
+                    try {
+                        lastUri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", dest);
+                    } catch (IllegalArgumentException e) {
+                        lastUri = null;
+                    }
                     where = dest.getAbsolutePath();
                 }
+                lastMime = mime;
                 return where;
             } catch (IOException e) {
                 Log.e(TAG, "endFile", e);
@@ -296,11 +324,33 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** Opens the share sheet for the file saved last. */
+        @JavascriptInterface
+        public void shareFile(String title) {
+            final Uri uri = lastUri;
+            final String type = lastMime;
+            if (uri == null) return;
+            runOnUiThread(() -> {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType(type);
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.setClipData(ClipData.newRawUri(title, uri));
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try {
+                    startActivity(Intent.createChooser(send, "Share " + title));
+                } catch (Exception e) {
+                    Log.e(TAG, "share", e);
+                }
+            });
+        }
+
         private File uniqueFile(File dir, String fileName) {
             File f = new File(dir, fileName);
+            int dot = fileName.lastIndexOf('.');
+            String base = dot > 0 ? fileName.substring(0, dot) : fileName;
+            String ext = dot > 0 ? fileName.substring(dot) : "";
             int i = 1;
-            String base = fileName.replaceAll("\\.wav$", "");
-            while (f.exists()) f = new File(dir, base + " (" + (i++) + ").wav");
+            while (f.exists()) f = new File(dir, base + " (" + (i++) + ")" + ext);
             return f;
         }
 
@@ -321,6 +371,140 @@ public class MainActivity extends Activity {
             if (temp != null) //noinspection ResultOfMethodCallIgnored
                 temp.delete();
             temp = null;
+        }
+
+        // ---- AAC (for .m4a): 16-bit PCM in, raw AAC frames out; the page builds the file ----
+
+        private MediaCodec aac;
+        private final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+        private byte[] csd;
+        private int aacRate, aacChannels;
+        private long aacFrames;
+
+        @JavascriptInterface
+        public synchronized boolean aacBegin(int sampleRate, int channels, int bitrate) {
+            aacRelease();
+            try {
+                MediaFormat f = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, channels);
+                f.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
+                f.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
+                f.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 1 << 16);
+                aac = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC);
+                aac.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+                aac.start();
+                aacRate = sampleRate;
+                aacChannels = channels;
+                aacFrames = 0;
+                csd = null;
+                return true;
+            } catch (Exception e) {
+                Log.e(TAG, "aacBegin", e);
+                aacRelease();
+                return false;
+            }
+        }
+
+        /** Encodes base64 16-bit interleaved PCM; returns finished frames as comma-separated base64. */
+        @JavascriptInterface
+        public synchronized String aacEncode(String base64) {
+            if (aac == null) return "";
+            byte[] pcm = Base64.decode(base64, Base64.DEFAULT);
+            StringBuilder out = new StringBuilder();
+            int off = 0, frame = 2 * aacChannels;
+            try {
+                while (off < pcm.length) {
+                    int idx = aac.dequeueInputBuffer(10000);
+                    if (idx >= 0) {
+                        ByteBuffer in = aac.getInputBuffer(idx);
+                        in.clear();
+                        int n = Math.min(in.remaining(), pcm.length - off);
+                        n -= n % frame;
+                        in.put(pcm, off, n);
+                        aac.queueInputBuffer(idx, 0, n, aacFrames * 1000000L / aacRate, 0);
+                        aacFrames += n / frame;
+                        off += n;
+                    }
+                    drain(out, false);
+                }
+                drain(out, false);
+            } catch (Exception e) {
+                Log.e(TAG, "aacEncode", e);
+            }
+            return out.toString();
+        }
+
+        /** Flushes the encoder; returns the last frames. */
+        @JavascriptInterface
+        public synchronized String aacEnd() {
+            if (aac == null) return "";
+            StringBuilder out = new StringBuilder();
+            try {
+                int idx = -1;
+                for (int tries = 0; idx < 0 && tries < 200; tries++) {
+                    idx = aac.dequeueInputBuffer(10000);
+                    if (idx < 0) drain(out, false);
+                }
+                if (idx >= 0) {
+                    aac.queueInputBuffer(idx, 0, 0, aacFrames * 1000000L / aacRate, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                    drain(out, true);
+                }
+            } catch (Exception e) {
+                Log.e(TAG, "aacEnd", e);
+            }
+            aacRelease();
+            return out.toString();
+        }
+
+        /** The AudioSpecificConfig (base64), once encoding has started. */
+        @JavascriptInterface
+        public synchronized String aacConfig() {
+            return csd == null ? "" : Base64.encodeToString(csd, Base64.NO_WRAP);
+        }
+
+        private void drain(StringBuilder out, boolean untilEnd) {
+            int idle = 0;
+            while (true) {
+                int idx = aac.dequeueOutputBuffer(info, untilEnd ? 10000 : 0);
+                if (idx == MediaCodec.INFO_TRY_AGAIN_LATER) {
+                    if (!untilEnd || ++idle > 300) return;
+                    continue;
+                }
+                if (idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    ByteBuffer c = aac.getOutputFormat().getByteBuffer("csd-0");
+                    if (c != null && csd == null) {
+                        csd = new byte[c.remaining()];
+                        c.get(csd);
+                    }
+                    continue;
+                }
+                if (idx < 0) continue;
+                ByteBuffer o = aac.getOutputBuffer(idx);
+                if (o != null && info.size > 0) {
+                    byte[] b = new byte[info.size];
+                    o.position(info.offset);
+                    o.get(b, 0, info.size);
+                    if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+                        if (csd == null) csd = b;
+                    } else {
+                        out.append(Base64.encodeToString(b, Base64.NO_WRAP)).append(',');
+                    }
+                }
+                aac.releaseOutputBuffer(idx, false);
+                if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) return;
+            }
+        }
+
+        private void aacRelease() {
+            if (aac == null) return;
+            try {
+                aac.stop();
+            } catch (Exception ignored) {
+            }
+            try {
+                aac.release();
+            } catch (Exception ignored) {
+            }
+            aac = null;
         }
     }
 }

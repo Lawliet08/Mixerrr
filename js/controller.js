@@ -5,14 +5,17 @@ import {
   makeTrack, makeMidiClip, makeAudioClip, colorFor, splitClip, cloneClip, contentLen, effBpm, clipNotes, songEnd,
 } from './state.js';
 import { playNote, playDrum, INSTRUMENTS, kitOf } from './audio/instruments.js';
-import { ensureAll } from './audio/sampler.js';
+import { ensureAll, sampledInstruments, sampledKits } from './audio/sampler.js';
 import { soundsOf } from './audio/engine.js';
 import { renderMix } from './audio/engine.js';
-import { encodeWav } from './wav.js';
+import { FORMATS, encodeAudio, makeCover } from './export/index.js';
+import { encodeFlac } from './export/flac.js';
+import { writeMidi, readMidi, padForDrumNote } from './export/midi.js';
+import { zip, unzip } from './export/zip.js';
 import { humToNotes, detectKey, keyName } from './analysis/pitch.js';
 import { detectBpm, beatboxToDrums } from './analysis/rhythm.js';
 import { accompany, presetNotes } from './compose.js';
-import { saveBuffer } from './storage.js';
+import { saveBuffer, bufferIdsOf, listProjects } from './storage.js';
 import { toast, busy } from './ui/dom.js';
 import { autoClean } from './tools.js';
 
@@ -494,6 +497,27 @@ export async function importFiles(files, trackId = null, at = null) {
   await resumeAudio();
   const p = store.project;
   for (const f of files) {
+    if (/\.mixerrr$/i.test(f.name)) {
+      const b = busy('Opening backup…');
+      try {
+        await restoreBackup(f);
+      } catch (e) {
+        console.error(e);
+        toast(`Couldn't open "${f.name}": ${e.message}`, 'error');
+      } finally {
+        b.done();
+      }
+      continue;
+    }
+    if (/\.midi?$/i.test(f.name) || f.type === 'audio/midi' || f.type === 'audio/x-midi') {
+      try {
+        importMidi(new Uint8Array(await f.arrayBuffer()), f.name.replace(/\.[^.]+$/, ''));
+      } catch (e) {
+        console.error(e);
+        toast(`Couldn't read "${f.name}" as MIDI`, 'error');
+      }
+      continue;
+    }
     try {
       const buf = await app.ctx.decodeAudioData(await f.arrayBuffer());
       const id = uid('b');
@@ -539,12 +563,12 @@ export async function importFiles(files, trackId = null, at = null) {
   }
 }
 
-async function saveBlob(blob, name) {
+// Save bytes as a file: the Android app hands them to the native side (WebView can't download
+// blobs); browsers download. Returns where it went, or null.
+async function saveBytes(bytes, name, mime) {
   if (window.MixerrrAndroid) {
-    // Android app: WebView can't download blobs, so hand the bytes to the native side in chunks.
-    const bytes = new Uint8Array(await blob.arrayBuffer());
     const bridge = window.MixerrrAndroid;
-    bridge.beginFile(name);
+    bridge.beginFile(name, mime);
     const CHUNK = 3 * 262144; // multiple of 3 so base64 pieces concatenate cleanly
     for (let i = 0; i < bytes.length; i += CHUNK) {
       const part = bytes.subarray(i, i + CHUNK);
@@ -555,7 +579,7 @@ async function saveBlob(blob, name) {
     return bridge.endFile() || null;
   }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
+  a.href = URL.createObjectURL(new Blob([bytes], { type: mime }));
   a.download = name;
   document.body.append(a);
   a.click();
@@ -564,9 +588,40 @@ async function saveBlob(blob, name) {
   return 'Downloads';
 }
 
-const safeName = (s) => (s || '').replace(/[^\w -]/g, '').replace(/\s+/g, ' ').trim();
+// Open the share sheet for a file. Android shares the file it just saved.
+async function shareBytes(bytes, name, mime) {
+  if (window.MixerrrAndroid?.shareFile) {
+    const where = await saveBytes(bytes, name, mime);
+    if (!where) return false;
+    window.MixerrrAndroid.shareFile(name);
+    return true;
+  }
+  const file = new File([bytes], name, { type: mime });
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: name });
+      return true;
+    } catch (e) {
+      if (e.name === 'AbortError') return true;
+    }
+  }
+  return !!(await saveBytes(bytes, name, mime));
+}
 
-export async function exportMix(range = 'song') {
+const safeName = (s) => (s || '').replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim();
+
+const midiOpts = () => ({
+  gmOf: (id) => sampledInstruments().find((i) => i.id === id)?.gm || null,
+  kitGmOf: (id) => sampledKits().find((k) => k.id === id)?.gm ?? null,
+  kitOf,
+});
+
+/**
+ * opts: { range: 'song'|'loop'|'stems', format, quality, rate, title, artist, cover: 'auto'|File|null, share }
+ */
+export async function exportMix(opts = {}) {
+  if (typeof opts === 'string') opts = { range: opts };
+  const { range = 'song', format = 'wav', quality, rate = 44100, share = false } = opts;
   const p = JSON.parse(JSON.stringify(store.project));
   let from = 0, to = songEnd(p);
   if (range === 'loop') {
@@ -574,35 +629,170 @@ export async function exportMix(range = 'song') {
     to = p.loop.end;
   }
   if (to <= from) return toast('Nothing to export yet. Add some clips first.', 'error');
-  const base = safeName(p.name) || 'mixerrr';
+  const title = opts.title || p.name;
+  const base = safeName(title) || 'mixerrr';
+  const fmt = FORMATS[format];
+  const deliver = async (bytes, name, mime) => {
+    if (share) return (await shareBytes(bytes, name, mime)) ? 'shared' : null;
+    return saveBytes(bytes, name, mime);
+  };
+  const done = (where, what) =>
+    where
+      ? toast(where === 'shared' ? `${what} ready to share` : `Saved ${what} to ${where}`, 'success', 6000)
+      : toast('Could not save the file', 'error');
+
+  if (format === 'mid') {
+    const { bytes, tracks } = writeMidi(p, { ...midiOpts(), from, to });
+    if (!tracks.length) return toast('No instrument or drum notes to export as MIDI', 'error');
+    return done(await deliver(bytes, base + '.mid', fmt.mime), `MIDI (${tracks.length} part${tracks.length > 1 ? 's' : ''})`);
+  }
+
   const getBuf = (id) => store.buffers.get(id);
   const b = busy(range === 'stems' ? 'Rendering stems…' : 'Rendering your mix…');
   try {
+    let cover = null;
+    if (opts.cover) {
+      try {
+        cover = await makeCover(title, opts.cover === 'auto' ? null : opts.cover);
+      } catch (e) {
+        console.warn('cover', e);
+      }
+    }
+    const meta = { title, artist: opts.artist || '', year: String(new Date().getFullYear()), bpm: p.bpm, comment: 'Made with Mixerrr', cover };
+    const label = `${fmt.label}${fmt.q.length ? ' ' + (fmt.q.find(([v]) => v === quality)?.[1] || '') : ''}`.trim();
+
     if (range === 'stems') {
       const anySolo = p.tracks.some((t) => t.solo);
       const live = p.tracks.filter((t) => t.clips.length && !t.mute && (!anySolo || t.solo));
       if (!live.length) return toast('No audible tracks to export', 'error');
-      let where = null;
+      const files = [];
+      const used = new Set();
       for (let i = 0; i < live.length; i++) {
-        b.progress(i / live.length);
+        const span = 1 / live.length;
+        b.say(`Rendering stem ${i + 1} of ${live.length}: ${live[i].name}`);
+        b.progress(i * span);
         const one = { ...p, tracks: [{ ...live[i], mute: false, solo: false }] };
-        const buf = await renderMix(one, getBuf, from, to);
-        where = await saveBlob(encodeWav(buf), `${base} - ${safeName(live[i].name) || 'track ' + (i + 1)}.wav`);
-        if (!where) throw new Error('could not save the file');
+        const buf = await renderMix(one, getBuf, from, to, rate);
+        b.progress(i * span + span * 0.4);
+        const bytes = await encodeAudio(format, buf, { quality, meta: { ...meta, title: `${title} (${live[i].name})` }, onProgress: (x) => b.progress(i * span + span * (0.4 + 0.6 * x)) });
+        let name = `${String(i + 1).padStart(2, '0')} ${safeName(live[i].name) || 'Track'}`;
+        while (used.has(name)) name += '_';
+        used.add(name);
+        files.push({ name: `${name}.${fmt.ext}`, data: bytes });
       }
-      toast(`Exported ${live.length} stems to ${where}`, 'success', 6000);
-      return;
+      b.say('Packing stems…');
+      const z = zip(files);
+      return done(await deliver(z, `${base} - stems (${fmt.label}).zip`, 'application/zip'), `${live.length} ${label} stems`);
     }
-    const buf = await renderMix(p, getBuf, from, to);
-    b.progress(0.8);
-    const where = await saveBlob(encodeWav(buf), base + '.wav');
-    toast(where ? `Saved ${buf.duration.toFixed(1)} s mix to ${where}` : 'Could not save the file', where ? 'success' : 'error', 6000);
+
+    const buf = await renderMix(p, getBuf, from, to, rate);
+    b.progress(0.35);
+    b.say(`Encoding ${label}…`);
+    const bytes = await encodeAudio(format, buf, { quality, meta, onProgress: (x) => b.progress(0.35 + 0.65 * x) });
+    done(await deliver(bytes, `${base}.${fmt.ext}`, fmt.mime), `${buf.duration.toFixed(1)} s ${label}`);
   } catch (e) {
     console.error(e);
     toast('Export failed: ' + e.message, 'error');
   } finally {
     b.done();
   }
+}
+
+// ---------------- project backup ----------------
+
+// A .mixerrr file is a zip: project.json plus each recording as lossless 24-bit FLAC.
+export async function backupProject() {
+  const p = JSON.parse(JSON.stringify(store.project));
+  const b = busy('Packing your project…');
+  try {
+    const files = [];
+    const ids = [...bufferIdsOf(p)].filter((id) => store.buffers.has(id));
+    for (let i = 0; i < ids.length; i++) {
+      const buf = store.buffers.get(ids[i]);
+      const ch = Array.from({ length: buf.numberOfChannels }, (_, c) => buf.getChannelData(c));
+      files.push({ name: `audio/${ids[i]}.flac`, data: await encodeFlac(ch, buf.sampleRate, { bits: 24 }) });
+      b.progress((i + 1) / (ids.length + 1));
+    }
+    files.unshift({ name: 'project.json', data: new TextEncoder().encode(JSON.stringify({ app: 'Mixerrr', format: 1, project: p })) });
+    const where = await saveBytes(zip(files), `${safeName(p.name) || 'project'}.mixerrr`, 'application/zip');
+    toast(where ? `Backed up "${p.name}" to ${where}` : 'Could not save the backup', where ? 'success' : 'error', 6000);
+  } catch (e) {
+    console.error(e);
+    toast('Backup failed: ' + e.message, 'error');
+  } finally {
+    b.done();
+  }
+}
+
+async function restoreBackup(file) {
+  const files = await unzip(new Uint8Array(await file.arrayBuffer()));
+  const pj = files.get('project.json');
+  if (!pj) throw new Error('this is not a Mixerrr backup');
+  const { project } = JSON.parse(new TextDecoder().decode(pj));
+  if (!project?.tracks) throw new Error('this is not a Mixerrr backup');
+  // fresh ids so a restored copy never overwrites what's already here
+  const remap = new Map();
+  for (const [name, data] of files) {
+    const m = /^audio\/(.+)\.flac$/.exec(name);
+    if (!m) continue;
+    const buf = await app.ctx.decodeAudioData(data.slice().buffer);
+    const id = uid('b');
+    remap.set(m[1], id);
+    await saveBuffer(id, buf);
+  }
+  const fix = (id) => (id && remap.has(id) ? remap.get(id) : id);
+  for (const t of project.tracks)
+    for (const c of t.clips) {
+      c.bufferId = fix(c.bufferId);
+      if (c.source) c.source.bufferId = fix(c.source.bufferId);
+      if (c.history) c.history = c.history.map(fix);
+    }
+  delete project.id;
+  project.name = project.name || file.name.replace(/\.[^.]+$/, '');
+  if ((await listProjects()).some((x) => x.name === project.name)) project.name += ' (restored)';
+  emit('open-project', project);
+}
+
+// ---------------- MIDI import ----------------
+
+function importMidi(bytes, name) {
+  const m = readMidi(bytes);
+  const p = store.project;
+  const empty = !p.tracks.some((t) => t.clips.length);
+  const insts = sampledInstruments();
+  const pick = (bank, prog) =>
+    insts.find((i) => i.gm?.[0] === bank && i.gm?.[1] === prog)?.id ||
+    insts.find((i) => i.gm?.[0] === 0 && i.gm?.[1] === prog)?.id ||
+    insts.find((i) => i.gm && i.gm[1] >> 3 === prog >> 3)?.id ||
+    'piano';
+  checkpoint();
+  if (empty && m.bpm) p.bpm = Math.max(40, Math.min(240, Math.round(m.bpm)));
+  if (empty && m.beatsPerBar) p.beatsPerBar = m.beatsPerBar;
+  const bpb = p.beatsPerBar;
+  const start = empty ? 0 : Math.ceil(songEnd(p) / bpb) * bpb;
+  let added = 0;
+  for (const part of m.parts) {
+    const notes = part.drums
+      ? part.notes.map((n) => ({ ...n, p: padForDrumNote(n.p) })).filter((n) => n.p != null).map((n) => ({ ...n, d: Math.min(n.d, 0.25) }))
+      : part.notes;
+    if (!notes.length) continue;
+    const end = notes.reduce((e, n) => Math.max(e, n.t + n.d), 0);
+    const len = Math.max(bpb, Math.ceil(end / bpb) * bpb);
+    const t = makeTrack(part.drums ? 'drums' : 'synth', {
+      name: (part.name || (part.drums ? 'Drums' : INSTRUMENTS[pick(part.bank, part.program)]?.name || 'MIDI')).slice(0, 28),
+      instrument: part.drums ? undefined : pick(part.bank, part.program),
+      color: colorFor(p),
+    });
+    if (part.drums) t.kit = sampledKits().find((k) => k.gm === part.program)?.id || 'standard';
+    t.clips.push(makeMidiClip(start, len, len, notes, name.slice(0, 24)));
+    p.tracks.push(t);
+    added++;
+  }
+  if (!added) return toast(`"${name}" has no notes to import`, 'error');
+  p.bars = Math.max(p.bars, Math.ceil(songEnd(p) / bpb) + 4);
+  changed();
+  emit('select');
+  toast(`Imported ${added} part${added > 1 ? 's' : ''} from "${name}"${empty && m.bpm ? ` at ${p.bpm} BPM` : ''}`, 'success', 5000);
 }
 
 export function duplicateTrack(id) {

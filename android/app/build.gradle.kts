@@ -19,8 +19,8 @@ android {
         applicationId = "com.mixerrr.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
     }
 
     sourceSets["main"].assets.srcDir(webOut)
@@ -42,4 +42,5 @@ tasks.named("preBuild") { dependsOn(copyWebApp) }
 
 dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.core:core:1.1.0")
 }

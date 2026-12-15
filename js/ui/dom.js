@@ -49,6 +49,7 @@ export function busy(text) {
   let closed = false;
   return {
     progress: (p) => (bar.style.width = Math.round(Math.max(0, Math.min(1, p)) * 100) + '%'),
+    say: (t) => (document.getElementById('busy-text').textContent = t),
     done: () => {
       if (closed) return;
       closed = true;

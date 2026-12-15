@@ -232,7 +232,8 @@ function noiseBuffer(ctx) {
   if (!b) {
     b = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = b.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    let r = 0x1234567;
+    for (let i = 0; i < d.length; i++) d[i] = ((r = (Math.imul(r, 1664525) + 1013904223) | 0) >>> 0) / 2147483648 - 1;
     noiseCache.set(ctx, b);
   }
   return b;
@@ -241,7 +242,7 @@ function noise(ctx, t, dur) {
   const s = ctx.createBufferSource();
   s.buffer = noiseBuffer(ctx);
   s.loop = true;
-  s.start(t, Math.random() * 0.5);
+  s.start(t, ((t * 7.919) % 1) * 0.5); // varies hit to hit, but the same on every render
   s.stop(t + dur);
   return s;
 }

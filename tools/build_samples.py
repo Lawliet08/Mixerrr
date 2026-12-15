@@ -344,7 +344,7 @@ def build_instrument(spec):
         clips.append(({'m': m, 'l': li}, a, loop))
     g = level(clips)
     zones, stereo = pack(clips, os.path.join(OUT, iid + '.mp3'), g)
-    return {'id': iid, 'name': name, 'cat': cat, 'range': [lo, hi], 'layers': layers, 'sus': sus,
+    return {'id': iid, 'name': name, 'cat': cat, 'gm': [bank, prog], 'range': [lo, hi], 'layers': layers, 'sus': sus,
             'rel': o.get('rel', 0.2), 'file': iid + '.mp3', 'stereo': stereo, 'zones': zones}
 
 
@@ -372,7 +372,7 @@ def build_kit(kid, name, prog):
         clips.append(({'p': pi, 'l': li}, a, None))
     peak = max(float(np.abs(a).max()) for _, a, _ in clips)
     zones, stereo = pack(clips, os.path.join(OUT, 'kit-' + kid + '.mp3'), 0.9 / max(peak, 1e-6))
-    return {'id': kid, 'name': name, 'layers': DRUM_LAYERS, 'file': 'kit-' + kid + '.mp3', 'stereo': stereo, 'zones': zones}
+    return {'id': kid, 'name': name, 'gm': prog, 'layers': DRUM_LAYERS, 'file': 'kit-' + kid + '.mp3', 'stereo': stereo, 'zones': zones}
 
 
 def main():

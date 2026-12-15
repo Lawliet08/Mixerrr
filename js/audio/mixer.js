@@ -21,9 +21,12 @@ export const FX_PRESETS = {
 function makeImpulse(ctx, seconds = 2.4, decay = 2.8) {
   const len = Math.floor(ctx.sampleRate * seconds);
   const b = ctx.createBuffer(2, len, ctx.sampleRate);
+  // seeded noise, so the same song always renders (and exports) to the same samples
+  let s = 0x2545f491;
+  const rnd = () => ((s = (Math.imul(s, 1664525) + 1013904223) | 0) >>> 0) / 4294967296;
   for (let c = 0; c < 2; c++) {
     const d = b.getChannelData(c);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+    for (let i = 0; i < len; i++) d[i] = (rnd() * 2 - 1) * Math.pow(1 - i / len, decay);
   }
   return b;
 }

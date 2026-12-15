@@ -9,9 +9,11 @@ import { getPeaks } from '../audio/peaks.js';
 import { el, esc, setupCanvas } from './dom.js';
 import * as C from '../controller.js';
 
-export const HEADER_W = 236;
-const rowH = () => parseInt(getComputedStyle(document.documentElement).getPropertyValue('--row-h')) || 88;
-const RULER_H = 30;
+const cssPx = (name, d) => parseInt(getComputedStyle(document.documentElement).getPropertyValue(name)) || d;
+const rowH = () => cssPx('--row-h', 76);
+let HEADER_W = 200;
+let RULER_H = 28;
+const ICONS = { synth: '🎹', drums: '🥁', audio: '🎙' };
 
 const scroller = document.getElementById('arrange');
 const inner = document.getElementById('arrange-inner');
@@ -28,9 +30,13 @@ export function initTimeline() {
   inner.addEventListener('pointerdown', onDown);
   inner.addEventListener('dblclick', onDbl);
   inner.addEventListener('click', onClick);
-  inner.addEventListener('input', onInput);
-  inner.addEventListener('change', onChange);
   scroller.addEventListener('wheel', onWheel, { passive: false });
+  // layout metrics come from CSS (they change between desktop and phone)
+  let lastKey = '';
+  window.addEventListener('resize', () => {
+    const k = cssPx('--header-w', 200) + ':' + rowH() + ':' + cssPx('--ruler-h', 28);
+    if (k !== lastKey) { lastKey = k; render(); }
+  });
   render();
 }
 
@@ -38,8 +44,10 @@ export function initTimeline() {
 
 function render() {
   const p = store.project;
+  HEADER_W = cssPx('--header-w', 200);
+  RULER_H = cssPx('--ruler-h', 28);
   const beats = totalBeats(p);
-  const w = beats * ppb();
+  const w = Math.max(beats * ppb(), scroller.clientWidth - HEADER_W);
   inner.style.width = HEADER_W + w + 'px';
   inner.style.setProperty('--ppb', ppb() + 'px');
   inner.style.setProperty('--bar', ppb() * p.beatsPerBar + 'px');
@@ -47,7 +55,7 @@ function render() {
   meters.clear();
 
   const rr = el('div', 'row ruler-row');
-  rr.append(el('div', 'corner', '<button data-add="synth" title="Add an instrument track">+ Instrument</button><button data-add="drums" title="Add a drum track">+ Drums</button><button data-add="audio" title="Add an audio track for voice or real instruments">+ Audio</button>'));
+  rr.append(el('div', 'corner', `<span>${p.tracks.length} track${p.tracks.length === 1 ? '' : 's'}</span><span><button data-zoom="0.8" title="Zoom out">−</button><button data-zoom="1.25" title="Zoom in">+</button></span>`));
   const ruler = el('div', 'ruler');
   ruler.style.width = w + 'px';
   rulerCanvas = el('canvas');
@@ -58,6 +66,9 @@ function render() {
   inner.append(rr);
 
   for (const t of p.tracks) inner.append(trackRow(t, w));
+  const add = el('div', 'row add-row');
+  add.append(el('div', 'th', '<button data-add="synth" title="Add an instrument track">+ 🎹</button><button data-add="drums" title="Add a drum track">+ 🥁</button><button data-add="audio" title="Add an audio track for voice or real instruments">+ 🎙</button>'));
+  inner.append(add);
 
   shadeEl = el('div', 'loop-shade');
   playheadEl = el('div', 'playhead');
@@ -76,7 +87,7 @@ function trackRow(t, w) {
   lane.dataset.track = t.id;
   lane.style.width = w + 'px';
   if (!t.clips.length) {
-    const hint = { synth: 'Double-click to draw notes, hum with 🎤, or play keys + ⏺', drums: 'Double-click to add a beat, or beatbox with 🥁', audio: 'Select this track and press ⏺ to record, or double-click to import audio' }[t.kind];
+    const hint = { synth: 'Press ⏺ and hum, or double-tap to draw notes', drums: 'Press ⏺ and beatbox, or double-tap to add a beat', audio: 'Press ⏺ to record, or double-tap to import audio' }[t.kind];
     lane.append(el('div', 'lane-hint', hint));
   }
   for (const c of t.clips) lane.append(clipEl(t, c));
@@ -85,13 +96,11 @@ function trackRow(t, w) {
 }
 
 function headerHtml(t) {
-  const kind = t.kind === 'synth'
-    ? `<select data-field="instrument" title="Instrument sound">${INSTRUMENT_LIST.map((i) => `<option value="${i.id}"${i.id === t.instrument ? ' selected' : ''}>${i.name}</option>`).join('')}</select>`
-    : `<span class="th-kind">${t.kind === 'drums' ? '🥁 Drum kit' : '🎤 Audio / voice'}</span>`;
-  return `<div class="th-top"><input class="th-name" data-field="name" value="${esc(t.name)}" spellcheck="false" title="Rename track"><button class="ib" data-act="del" title="Delete track">✕</button></div>
-  <div class="th-mid">${kind}<button class="tb${t.mute ? ' on mute' : ''}" data-act="mute" title="Mute">M</button><button class="tb${t.solo ? ' on solo' : ''}" data-act="solo" title="Solo">S</button></div>
-  <div class="th-bot"><label title="Volume">Vol<input type="range" min="0" max="1" step="0.01" value="${t.volume}" data-param="volume"></label><label title="Pan (left / right)">Pan<input type="range" min="-1" max="1" step="0.01" value="${t.pan}" data-param="pan"></label><label title="Reverb amount">Verb<input type="range" min="0" max="1" step="0.01" value="${t.send}" data-param="send"></label></div>
-  <div class="th-meter"><i></i></div>`;
+  const sub = t.kind === 'synth' ? (INSTRUMENT_LIST.find((i) => i.id === t.instrument)?.name || 'Instrument')
+    : t.kind === 'drums' ? 'Drum kit' : 'Audio';
+  return `<div class="th-ico">${ICONS[t.kind]}</div><div class="th-name" title="${esc(t.name)}">${esc(t.name)}</div>
+  <div class="th-btns"><button class="tb mute${t.mute ? ' on' : ''}" data-act="mute" title="Mute">M</button><button class="tb solo${t.solo ? ' on' : ''}" data-act="solo" title="Solo">S</button></div>
+  <div class="th-sub">${esc(sub)}</div><div class="th-meter"><i></i></div>`;
 }
 
 function clipEl(t, c) {
@@ -255,38 +264,16 @@ function onWheel(e) {
 // ---------------- header controls ----------------
 
 function onClick(e) {
+  const z = e.target.closest('[data-zoom]');
+  if (z) return zoom(+z.dataset.zoom);
   const add = e.target.closest('[data-add]');
   if (add) return C.addTrack(add.dataset.add);
   const b = e.target.closest('[data-act]');
   if (!b) return;
   const t = findTrack(b.closest('[data-track]')?.dataset.track);
   if (!t) return;
-  if (b.dataset.act === 'del') {
-    if (t.clips.length && !confirm(`Delete track "${t.name}" and its ${t.clips.length} clip(s)?`)) return;
-    change((p) => p.tracks.splice(p.tracks.indexOf(t), 1));
-    emit('select');
-  } else if (b.dataset.act === 'mute') change(() => (t.mute = !t.mute));
+  if (b.dataset.act === 'mute') change(() => (t.mute = !t.mute));
   else if (b.dataset.act === 'solo') change(() => (t.solo = !t.solo));
-}
-
-function onInput(e) {
-  const i = e.target;
-  if (!i.dataset.param) return;
-  const t = findTrack(i.closest('[data-track]')?.dataset.track);
-  if (!t) return;
-  t[i.dataset.param] = +i.value;
-  app.mixer.sync(store.project);
-  markDirty();
-}
-
-function onChange(e) {
-  const i = e.target;
-  const t = findTrack(i.closest('[data-track]')?.dataset.track);
-  if (!t || !i.dataset.field) return;
-  checkpoint();
-  t[i.dataset.field] = i.value;
-  changed();
-  if (i.dataset.field === 'instrument') C.preview(t, 60, 0.5);
 }
 
 // ---------------- pointer interactions ----------------
@@ -296,7 +283,8 @@ const beatIn = (e, elem) => (e.clientX - elem.getBoundingClientRect().left) / pp
 function onDown(e) {
   if (e.button !== 0) return;
   if (e.target.closest('.ruler')) return rulerDown(e);
-  const th = e.target.closest('.th');
+  if (e.target.closest('button')) return;
+  const th = e.target.closest('.track-row .th');
   if (th) {
     const id = th.parentElement.dataset.track;
     if (store.ui.selectedTrackId !== id || store.ui.selectedClipId) select(id, null);
@@ -313,6 +301,7 @@ function onDown(e) {
   }
   const { track, clip } = findClip(ce.dataset.clip);
   select(track.id, clip.id);
+  emit('clipclick');
   if (store.ui.tool === 'cut') {
     C.splitAt(track, clip, snapBeat(beat, e));
     return;

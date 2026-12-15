@@ -1,11 +1,11 @@
 // On-screen piano / drum pads, computer-keyboard playing and Web MIDI input.
-import { on, selection } from '../state.js';
+import { store, on, selection } from '../state.js';
 import { DRUM_NAMES, INSTRUMENTS } from '../audio/instruments.js';
 import { midiName } from '../analysis/pitch.js';
 import { esc, toast } from './dom.js';
 import * as C from '../controller.js';
 
-const host = document.getElementById('keyboard');
+const host = document.getElementById('panel-play');
 const KEYMAP = { a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 10, j: 11, k: 12, o: 13, l: 14, p: 15, ';': 16, "'": 17 };
 const PADKEYS = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k'];
 const BLACK = new Set([1, 3, 6, 8, 10]);
@@ -19,9 +19,21 @@ export function initKeyboard() {
   on('select', render);
   on('project', () => (modeOf() !== mode ? render() : null));
   on('keys', ({ key, on: down }) => host.querySelectorAll(`[data-k="${key}"]`).forEach((e) => e.classList.toggle('down', down)));
+  on('transport', syncRec);
   host.addEventListener('pointerdown', down);
+  host.addEventListener('click', (e) => e.target.closest('[data-rec]') && C.toggleRecord({ input: 'keys' }));
   render();
 }
+
+function syncRec() {
+  const b = host.querySelector('[data-rec]');
+  if (!b) return;
+  const on = store.ui.recording?.input === 'keys';
+  b.classList.toggle('on', on);
+  b.textContent = on ? '■ Stop recording' : '⏺ Record what I play';
+}
+
+const recBtn = '<button class="kb-rec" data-rec title="Record what you play into this track, in time with the beat">⏺ Record what I play</button>';
 
 function modeOf() {
   const { track } = selection();
@@ -29,16 +41,20 @@ function modeOf() {
 }
 
 function render() {
+  draw();
+  syncRec();
+}
+
+function draw() {
   mode = modeOf();
   const { track } = selection();
   const side = (body) => `<div class="kb-side">${body}</div>`;
   if (!track || track.kind === 'audio') {
-    host.innerHTML = side('<b>Keyboard</b><span>Select an instrument or drum track</span>') +
-      '<div class="kb-msg">Audio tracks record your mic. Press ⏺ (or R) with an audio track selected to record your voice or a real instrument.</div>';
+    host.innerHTML = '<div class="kb-msg">Select an instrument or drum track to play it here.<br>Audio tracks record from the mic: press ⏺ at the top.</div>';
     return;
   }
   if (track.kind === 'drums') {
-    host.innerHTML = side(`<b>🥁 ${esc(track.name)}</b><span>Hit the pads or keys A–K</span><span>Choose <i>Keyboard</i> as the record source to record them.</span>`) +
+    host.innerHTML = side(`<b>🥁 ${esc(track.name)}</b><span>Tap the pads or keys A–K</span>${recBtn}`) +
       `<div class="pads" style="--c:${track.color}">${DRUM_NAMES.map((n, i) => `<div class="pad" data-k="${i}">${n}<kbd>${PADKEYS[i].toUpperCase()}</kbd></div>`).join('')}</div>`;
     return;
   }
@@ -60,7 +76,7 @@ function render() {
     keys += `<div class="bk" data-k="${m}" style="left:${left}%;width:${bw * 0.6}%">${labels[m] || ''}</div>`;
   }
   host.innerHTML = side(`<b>🎹 ${esc(track.name)}</b><span>${INSTRUMENTS[track.instrument]?.name || ''} • keys A W S E D F…</span>
-    <div class="row"><button data-oct="-1" title="Octave down (Z)">Z −</button><span>Octave ${octave}</span><button data-oct="1" title="Octave up (X)">+ X</button><button data-midi title="Use a USB/Bluetooth MIDI keyboard">MIDI</button></div>`) +
+    <div class="row"><button data-oct="-1" title="Octave down (Z)">−</button><span>Octave ${octave}</span><button data-oct="1" title="Octave up (X)">+</button><button data-midi title="Use a USB/Bluetooth MIDI keyboard">MIDI</button></div>${recBtn}`) +
     `<div class="kb-keys">${keys}</div>`;
 }
 

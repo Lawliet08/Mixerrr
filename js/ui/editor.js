@@ -1,4 +1,4 @@
-// Bottom panel: edits the selected clip (piano roll / step sequencer / audio clip settings).
+// Edit tab: edits the selected clip (piano roll / step sequencer / audio tools).
 import { store, on, emit, selection, change, checkpoint, changed, contentLen, effBpm, mod } from '../state.js';
 import { INSTRUMENT_LIST } from '../audio/instruments.js';
 import { DRUM_PRESETS, presetNotes } from '../compose.js';
@@ -8,8 +8,9 @@ import { PianoRoll } from './pianoroll.js';
 import { StepSeq } from './stepseq.js';
 import { el, esc, setupCanvas, toast } from './dom.js';
 import * as C from '../controller.js';
+import * as T from '../tools.js';
 
-const host = document.getElementById('editor');
+const host = document.getElementById('panel-edit');
 let key = null;
 let view = null;
 
@@ -24,7 +25,9 @@ export function initEditor() {
 
 function keyOf() {
   const { track, clip } = selection();
-  return clip ? `${clip.id}:${track.id}` : `none:${track?.id || ''}:${track?.kind || ''}`;
+  if (!clip) return `none:${track?.id || ''}:${track?.kind || ''}`;
+  // audio tools depend on the tempo and the clip's own settings
+  return track.kind === 'audio' ? `${clip.id}:${track.id}:${store.project.bpm}:${clip.srcBpm}:${clip.stretch}:${clip.bufferId}` : `${clip.id}:${track.id}`;
 }
 
 const lenOpts = (beats, cur) => {
@@ -47,23 +50,44 @@ function propsHtml(track, clip) {
   }
   const p = store.project;
   return `<label title="Clip volume">Gain <input type="range" min="0" max="4" step="0.01" value="${clip.gain ?? 1}" data-prop="gain"></label>
-    <label class="chk" title="Speed the clip up or down so it plays in time with the project tempo"><input type="checkbox" data-prop="stretch" ${clip.stretch !== false ? 'checked' : ''}> Sync to project tempo</label>
-    <label>Clip tempo <input type="number" step="0.1" min="30" max="300" value="${clip.srcBpm}" data-prop="srcBpm"> BPM</label>
-    <div class="row"><button data-ed="detect" title="Find the clip's tempo automatically">Detect BPM</button></div>
-    <div class="row"><button data-ed="fit" title="Stretch so the clip lasts exactly this many bars">Fit to</button><select data-fit>${[1, 2, 4, 8, 16].map((b) => `<option value="${b}"${b === Math.max(1, Math.round(contentLen(clip, p.bpm) / p.beatsPerBar)) ? ' selected' : ''}>${b} bar${b > 1 ? 's' : ''}</option>`).join('')}</select></div>
-    <div class="sep">Turn this recording into…</div>
-    <div class="row"><select data-conv>${INSTRUMENT_LIST.map((i) => `<option value="${i.id}">${i.name}</option>`).join('')}</select><button data-ed="hum2inst" title="Detect the melody and play it with this instrument">🎵 Notes</button></div>
-    <button data-ed="bb2drums" title="Detect beatbox hits and play them on the drum kit">🥁 Drum beat (beatbox)</button>`;
+    <label title="Speed the clip up or down so it plays in time with the project tempo"><input type="checkbox" data-prop="stretch" ${clip.stretch !== false ? 'checked' : ''}> Sync tempo</label>
+    <label>Clip BPM <input type="number" step="0.1" min="30" max="300" value="${clip.srcBpm}" data-prop="srcBpm" style="width:70px"></label>
+    <div class="row2"><button data-ed="detect" title="Find the clip's tempo automatically">Detect</button><button data-ed="fit" title="Stretch so the clip lasts exactly this many bars">Fit</button><select data-fit>${[1, 2, 4, 8, 16].map((b) => `<option value="${b}"${b === Math.max(1, Math.round(contentLen(clip, p.bpm) / p.beatsPerBar)) ? ' selected' : ''}>${b} bar${b > 1 ? 's' : ''}</option>`).join('')}</select></div>`;
+}
+
+function audioToolsHtml(clip) {
+  const p = store.project;
+  const off = Math.abs(clip.srcBpm - p.bpm) > 0.05;
+  return `<div class="tools"><div class="wave"><canvas></canvas></div>
+    <div><div class="group-title">AI tools</div><div class="chips">
+      <button class="ai" data-ed="stems" title="Make two new tracks: the vocals and the music">🎧 Split vocals / music</button>
+      <button class="ai" data-ed="novocals" title="Remove the lead vocal and keep the music (karaoke)">🔇 Remove vocals</button>
+      <button class="ai" data-ed="onlyvocals" title="Keep only the lead vocal">🎤 Keep only vocals</button>
+      <button class="ai" data-ed="denoise" title="Remove hiss, hum, fans and other steady background noise">✨ Clean up noise</button>
+      <button class="ai" data-ed="tune" title="Pull sung notes onto the right pitch in the song's key">🎯 Auto-tune</button>
+    </div></div>
+    <div><div class="group-title">Turn into</div><div class="chips">
+      <span class="sel"><select data-conv>${INSTRUMENT_LIST.map((i) => `<option value="${i.id}">${i.name}</option>`).join('')}</select></span>
+      <button data-ed="hum2inst" title="Detect the melody and play it with this instrument">🎵 Notes</button>
+      <button data-ed="bb2drums" title="Detect beatbox hits and play them on the drum kit">🥁 Drum beat</button>
+    </div></div>
+    <div><div class="group-title">Edit</div><div class="chips">
+      <button data-ed="norm" title="Make it as loud as possible without clipping">📈 Normalize</button>
+      <button data-ed="fade" title="Short fade in and fade out">◢◣ Fade in/out</button>
+      <button data-ed="rev" title="Play backwards">⇆ Reverse</button>
+      <button data-ed="pitch" data-v="-1" title="Down a semitone, same speed">♭ Pitch −1</button>
+      <button data-ed="pitch" data-v="1" title="Up a semitone, same speed">♯ Pitch +1</button>
+      ${off ? `<button data-ed="match" title="Change the tempo to ${p.bpm} BPM without changing the pitch">⏱ Match ${p.bpm} BPM, keep pitch</button>` : ''}
+    </div></div></div>`;
 }
 
 function emptyHtml(track) {
-  const t = track ? `<b>${esc(track.name)}</b> is selected. ` : '';
-  return `<div class="ed-empty"><h3>Let's make something 🎶</h3>${t}Click a clip to edit it here.
-  <div class="steps">
-    <div class="step"><span class="n">1</span><b>Hum a melody</b><br>Press <b>🎤 Hum a melody</b>, wait for the 4 clicks, then hum. It turns into notes you can play on any instrument.</div>
-    <div class="step"><span class="n">2</span><b>Play an instrument</b><br>Select an instrument track and play with keys <b>A W S E D F T G Y H U J K</b> or the keyboard below.</div>
-    <div class="step"><span class="n">3</span><b>Add matching parts</b><br><b>✨ Add matching instruments</b> writes chords, bass and drums in your melody's key and tempo.</div>
-    <div class="step"><span class="n">4</span><b>Cut, loop &amp; mix</b><br>Drag a clip's right edge to loop it, use ✂ to cut, set the loop on the ruler, mix with Vol / Pan / Verb.</div>
+  const what = track ? `<b>${esc(track.name)}</b> is selected. Tap a clip to edit it, or:` : 'Tap a clip to edit it, or start with:';
+  return `<div class="empty"><h3>Let's make something 🎶</h3><p>${what}</p><div class="cards">
+    <button class="card" data-create="hum"><i>🎤</i><b>Hum a melody</b><span>It becomes notes on any instrument</span></button>
+    <button class="card" data-create="beatbox"><i>🥁</i><b>Beatbox a beat</b><span>Boom, tss, psh becomes drums</span></button>
+    <button class="card" data-create="voice"><i>🎙</i><b>Record audio</b><span>Voice, guitar, anything</span></button>
+    <button class="card accent" data-create="band"><i>✨</i><b>Auto band</b><span>Chords, bass &amp; drums that fit</span></button>
   </div></div>`;
 }
 
@@ -77,20 +101,20 @@ function render() {
     return;
   }
   host.innerHTML = `<div class="ed-side">
-      <div class="ed-head"><span class="dot" style="background:${track.color}"></span><input class="ed-name" data-prop="name" value="${esc(clip.name || '')}" placeholder="Clip name"></div>
+      <input class="ed-name" data-prop="name" value="${esc(clip.name || '')}" placeholder="Clip name" style="border-left:4px solid ${track.color}">
       <div class="ed-actions">
         <button data-ed="split" title="Split at the playhead (Ctrl+E)">✂ Split</button>
-        <button data-ed="dup" title="Copy after this clip (Ctrl+D)">⧉ Duplicate</button>
-        <button data-ed="x2" title="Double the clip length; the content loops">⟲ Repeat ×2</button>
-        <button data-ed="loop" title="Set the loop region to this clip">↔ Loop this</button>
-        <button data-ed="del" class="danger" title="Delete (Del)">🗑 Delete</button>
+        <button data-ed="dup" title="Copy after this clip (Ctrl+D)">⧉ Copy</button>
+        <button data-ed="x2" title="Double the clip length; the content loops">⟲ ×2</button>
+        <button data-ed="loop" title="Set the loop region to this clip">↔ Loop</button>
       </div>
       <div class="ed-props">${propsHtml(track, clip)}</div>
-    </div><div class="ed-main"></div>`;
+      <button data-ed="del" class="danger" title="Delete (Del)">🗑 Delete clip</button>
+    </div><div class="ed-main">${track.kind === 'audio' ? audioToolsHtml(clip) : ''}</div>`;
   const main = host.querySelector('.ed-main');
   if (track.kind === 'synth') view = new PianoRoll(main);
   else if (track.kind === 'drums') view = new StepSeq(main);
-  else view = new AudioView(main);
+  else view = new AudioView(main.querySelector('.wave'));
 }
 
 function refresh() {
@@ -107,6 +131,8 @@ export function frame(beat, playing) {
 }
 
 function onClick(e) {
+  const cr = e.target.closest('[data-create]');
+  if (cr) return emit('create', cr.dataset.create);
   const b = e.target.closest('[data-ed]');
   if (!b) return;
   const { track, clip } = selection();
@@ -146,6 +172,16 @@ function onClick(e) {
     }
     case 'hum2inst': return C.convertAudioClip(clip.id, 'melody', host.querySelector('[data-conv]').value);
     case 'bb2drums': return C.convertAudioClip(clip.id, 'drums');
+    case 'stems': return T.splitStems(clip.id);
+    case 'novocals': return T.processClip(clip.id, 'separateVocals', ['instrumental', 1]);
+    case 'onlyvocals': return T.processClip(clip.id, 'separateVocals', ['vocals', 1]);
+    case 'denoise': return T.processClip(clip.id, 'denoise', [0.75]);
+    case 'tune': return T.processClip(clip.id, 'pitchCorrect');
+    case 'norm': return T.processClip(clip.id, 'normalize', []);
+    case 'fade': return T.processClip(clip.id, 'fade', [Math.min(0.5, clip.duration / 8), Math.min(1.5, clip.duration / 6)]);
+    case 'rev': return T.processClip(clip.id, 'reverse', []);
+    case 'pitch': return T.processClip(clip.id, 'pitchShift', [+b.dataset.v]);
+    case 'match': return T.matchTempo(clip.id);
   }
 }
 
@@ -187,11 +223,9 @@ function onChange(e) {
 }
 
 class AudioView {
-  constructor(hostEl) {
-    this.box = el('div', 'audio-view');
-    this.cv = el('canvas');
-    this.box.append(this.cv);
-    hostEl.append(this.box, el('div', 'ed-hint', 'Shaded part = what this clip plays. Trim and loop it by dragging the clip edges above.'));
+  constructor(box) {
+    this.box = box;
+    this.cv = box.querySelector('canvas');
     this.ro = new ResizeObserver(() => this.draw());
     this.ro.observe(this.box);
   }

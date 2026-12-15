@@ -12,7 +12,7 @@ export function toast(msg, type = 'info', ms = 3600) {
   const d = el('div', 'toast-item ' + type);
   d.textContent = msg;
   host.append(d);
-  while (host.children.length > 4) host.firstChild.remove();
+  while (host.children.length > 2) host.firstChild.remove();
   setTimeout(() => {
     d.classList.add('out');
     setTimeout(() => d.remove(), 300);
@@ -36,3 +36,26 @@ export function setupCanvas(cv, w, h) {
 
 export const isTyping = (t) =>
   t && (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || (t.tagName === 'INPUT' && !['range', 'checkbox', 'radio', 'button'].includes(t.type)));
+
+// Full-screen progress overlay for long jobs. Returns {progress(0..1), done()}.
+let busyDepth = 0;
+export function busy(text) {
+  const box = document.getElementById('busy');
+  const bar = document.getElementById('busy-bar');
+  document.getElementById('busy-text').textContent = text;
+  bar.style.width = '0%';
+  box.hidden = false;
+  busyDepth++;
+  let closed = false;
+  return {
+    progress: (p) => (bar.style.width = Math.round(Math.max(0, Math.min(1, p)) * 100) + '%'),
+    done: () => {
+      if (closed) return;
+      closed = true;
+      if (--busyDepth <= 0) {
+        busyDepth = 0;
+        box.hidden = true;
+      }
+    },
+  };
+}

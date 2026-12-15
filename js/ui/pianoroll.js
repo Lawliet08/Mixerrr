@@ -20,13 +20,24 @@ export class PianoRoll {
     host.append(this.sc, el('div', 'ed-hint', 'Click to add a note • drag to move • drag its end to resize • click a note (or right-click) to delete'));
     this.cv.addEventListener('pointerdown', (e) => this.down(e));
     this.cv.addEventListener('contextmenu', (e) => e.preventDefault());
-    this.ro = new ResizeObserver(() => this.draw());
+    this.centered = false;
+    this.ro = new ResizeObserver(() => {
+      this.draw();
+      this.center();
+    });
     this.ro.observe(this.sc);
     this.draw();
+    this.center();
+  }
+
+  // scroll so the clip's notes are in view (once the panel is visible)
+  center() {
+    if (this.centered || !this.sc.clientHeight) return;
+    this.centered = true;
     const { clip } = selection();
     const ps = clip?.notes?.map((n) => n.p) || [];
-    const center = ps.length ? (Math.min(...ps) + Math.max(...ps)) / 2 : 62;
-    this.sc.scrollTop = (this.hi - center) * this.rowH - this.sc.clientHeight / 2;
+    const mid = ps.length ? (Math.min(...ps) + Math.max(...ps)) / 2 : 62;
+    this.sc.scrollTop = (this.hi - mid) * this.rowH - this.sc.clientHeight / 2;
   }
 
   destroy() {

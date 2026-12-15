@@ -11,7 +11,8 @@ import { humToNotes, detectKey, keyName } from './analysis/pitch.js';
 import { detectBpm, beatboxToDrums } from './analysis/rhythm.js';
 import { accompany, presetNotes } from './compose.js';
 import { saveBuffer } from './storage.js';
-import { toast } from './ui/dom.js';
+import { toast, busy } from './ui/dom.js';
+import { autoClean } from './tools.js';
 
 const grid = () => store.ui.snap && store.ui.snap <= 1 ? store.ui.snap : 0.25;
 
@@ -111,7 +112,7 @@ export function preview(track, p, dur = 0.35) {
 
 // ---------------- recording ----------------
 
-export async function startRecording() {
+export async function startRecording(opts = {}) {
   if (store.ui.recording) return;
   await resumeAudio();
   const { track } = selection();
@@ -119,7 +120,7 @@ export async function startRecording() {
     toast('Select a track to record into first');
     return;
   }
-  const input = track.kind === 'audio' ? 'mic' : store.ui.input;
+  const input = track.kind === 'audio' ? 'mic' : opts.input || 'mic';
   if (input === 'mic') {
     try {
       await app.recorder.open(store.ui.rawMic);
@@ -223,6 +224,7 @@ export async function stopRecording() {
     c.gain = Math.min(4, Math.max(1, 0.7 / peak));
     addClip(track, c);
     toast('Recorded! Drag the right edge of the clip to loop it.', 'success');
+    if (store.ui.autoClean) autoClean(c.id);
   } else if (track.kind === 'synth') {
     const res = humToNotes(samples, sr, { secPerBeat: spb, grid: grid(), snapKey: true, range: INSTRUMENTS[track.instrument]?.range });
     const notes = res.notes.filter((n) => n.t < length);
@@ -245,7 +247,7 @@ export async function stopRecording() {
   }
 }
 
-export const toggleRecord = () => (store.ui.recording ? stopRecording() : startRecording());
+export const toggleRecord = (opts) => (store.ui.recording ? stopRecording() : startRecording(opts));
 
 function addClip(track, clip) {
   checkpoint();
@@ -273,10 +275,6 @@ export function quickRecord(kind) {
     }
   }
   select(track.id, null);
-  if (kind !== 'audio') {
-    store.ui.input = 'mic';
-    emit('ui');
-  }
   // start after the last clip on this track so we don't record over it
   const end = track.clips.reduce((m, c) => Math.max(m, c.start + c.length), 0);
   if (end > store.ui.playhead) store.ui.playhead = end;
@@ -520,6 +518,33 @@ export async function importFiles(files, trackId = null, at = null) {
   }
 }
 
+async function saveBlob(blob, name) {
+  if (window.MixerrrAndroid) {
+    // Android app: WebView can't download blobs, so hand the bytes to the native side in chunks.
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const bridge = window.MixerrrAndroid;
+    bridge.beginFile(name);
+    const CHUNK = 3 * 262144; // multiple of 3 so base64 pieces concatenate cleanly
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      const part = bytes.subarray(i, i + CHUNK);
+      let bin = '';
+      for (let j = 0; j < part.length; j += 0x8000) bin += String.fromCharCode.apply(null, part.subarray(j, j + 0x8000));
+      bridge.appendChunk(btoa(bin));
+    }
+    return bridge.endFile() || null;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  return 'Downloads';
+}
+
+const safeName = (s) => (s || '').replace(/[^\w -]/g, '').replace(/\s+/g, ' ').trim();
+
 export async function exportMix(range = 'song') {
   const p = JSON.parse(JSON.stringify(store.project));
   let from = 0, to = songEnd(p);
@@ -528,37 +553,51 @@ export async function exportMix(range = 'song') {
     to = p.loop.end;
   }
   if (to <= from) return toast('Nothing to export yet. Add some clips first.', 'error');
-  toast('Rendering your mix…', 'info', 2000);
+  const base = safeName(p.name) || 'mixerrr';
+  const getBuf = (id) => store.buffers.get(id);
+  const b = busy(range === 'stems' ? 'Rendering stems…' : 'Rendering your mix…');
   try {
-    const buf = await renderMix(p, (id) => store.buffers.get(id), from, to);
-    const blob = encodeWav(buf);
-    const name = `${(p.name || 'mixerrr').replace(/[^\w -]/g, '') || 'mixerrr'}.wav`;
-    if (window.MixerrrAndroid) {
-      // Android app: WebView can't download blobs, so hand the bytes to the native side in chunks.
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      const bridge = window.MixerrrAndroid;
-      bridge.beginFile(name);
-      const CHUNK = 3 * 262144; // multiple of 3 so base64 pieces concatenate cleanly
-      for (let i = 0; i < bytes.length; i += CHUNK) {
-        const part = bytes.subarray(i, i + CHUNK);
-        let bin = '';
-        for (let j = 0; j < part.length; j += 0x8000) bin += String.fromCharCode.apply(null, part.subarray(j, j + 0x8000));
-        bridge.appendChunk(btoa(bin));
+    if (range === 'stems') {
+      const anySolo = p.tracks.some((t) => t.solo);
+      const live = p.tracks.filter((t) => t.clips.length && !t.mute && (!anySolo || t.solo));
+      if (!live.length) return toast('No audible tracks to export', 'error');
+      let where = null;
+      for (let i = 0; i < live.length; i++) {
+        b.progress(i / live.length);
+        const one = { ...p, tracks: [{ ...live[i], mute: false, solo: false }] };
+        const buf = await renderMix(one, getBuf, from, to);
+        where = await saveBlob(encodeWav(buf), `${base} - ${safeName(live[i].name) || 'track ' + (i + 1)}.wav`);
+        if (!where) throw new Error('could not save the file');
       }
-      const where = bridge.endFile();
-      toast(where ? `Saved ${buf.duration.toFixed(1)} s mix to ${where}` : 'Could not save the file', where ? 'success' : 'error', 6000);
+      toast(`Exported ${live.length} stems to ${where}`, 'success', 6000);
       return;
     }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    toast(`Exported ${buf.duration.toFixed(1)} s of audio`, 'success');
+    const buf = await renderMix(p, getBuf, from, to);
+    b.progress(0.8);
+    const where = await saveBlob(encodeWav(buf), base + '.wav');
+    toast(where ? `Saved ${buf.duration.toFixed(1)} s mix to ${where}` : 'Could not save the file', where ? 'success' : 'error', 6000);
   } catch (e) {
     console.error(e);
     toast('Export failed: ' + e.message, 'error');
+  } finally {
+    b.done();
   }
+}
+
+export function duplicateTrack(id) {
+  const t = findTrack(id);
+  if (!t) return;
+  change((p) => {
+    const n = JSON.parse(JSON.stringify(t));
+    n.id = uid('t');
+    n.name = t.name + ' copy';
+    n.color = colorFor(p);
+    n.auto = null;
+    n.solo = false;
+    n.clips = n.clips.map((c) => ({ ...c, id: uid('c') }));
+    p.tracks.splice(p.tracks.indexOf(t) + 1, 0, n);
+    store.ui.selectedTrackId = n.id;
+    store.ui.selectedClipId = null;
+  });
+  emit('select');
 }

@@ -26,11 +26,19 @@ loop and mix it.
 - **Cut & loop.** Drag clips to move them (Alt-drag copies), drag the right edge to loop or
   extend, drag the left edge to trim, use ✂ to cut, or split at the playhead. The loop region
   on the ruler repeats a section while you build it.
+- **🎧 AI audio tools.** On any recording or imported song: split it into Vocals and
+  Instrumental tracks, remove the vocals (karaoke), keep only the vocals, clean up background
+  noise (hiss, hum, fans), auto-tune to the song's key, change pitch without changing speed,
+  match the project tempo without changing pitch, normalize, fade and reverse. Processing runs
+  in a background worker with a progress bar.
 - **Edit.** Piano roll for melodies, step sequencer with presets for drums (Pop, Rock,
   Hip-hop, House, Trap, Reggaeton, Funk, Half-time), and transpose, quantize and fix-to-key.
-- **Mix.** Per-track volume, pan, reverb, mute/solo and level meters, plus a master
-  limiter. Export to WAV.
-- **Undo/redo**, and autosave in the browser (including your recordings).
+- **Sound & mix.** Per track: 12 instruments, one-tap sound presets (Vocal polish, Radio
+  voice, Big room, Punchy drums, Lo-fi…), 3-band EQ, compressor, drive, tempo-synced echo and
+  reverb. A Mix tab with faders, pan, mute/solo and meters, plus a master limiter.
+- **Export** the whole song, the loop region, or stems (one WAV per track).
+- **Projects.** Keep as many songs as you like. Everything autosaves in the browser.
+- **Undo/redo** for every edit, including audio processing.
 
 ## Run it
 
@@ -64,6 +72,13 @@ The APK lands in `android/app/build/outputs/apk/release/app-release.apk`. It is 
 a debug key so you can sideload it: copy it to your phone, open it, and allow
 "Install unknown apps" when Android asks.
 
+## Using it
+
+Everything starts from **＋ Create**: hum a melody, beatbox a beat, record audio, play an
+instrument, open the drum machine, add an auto band, split a song, or import audio.
+Tap a clip to edit it in the bottom panel. Its tabs are **Edit** (the clip), **Sound**
+(the track's instrument and effects), **Mix** and **Play** (keyboard or drum pads).
+
 ## Shortcuts
 
 | Key | Action |
@@ -71,7 +86,7 @@ a debug key so you can sideload it: copy it to your phone, open it, and allow
 | Space | Play / pause (stops recording) |
 | R | Record into the selected track |
 | Enter | Back to start |
-| V / C | Move tool / cut tool |
+| C / Esc | Cut tool on/off / back to move |
 | Q / M | Loop on/off / metronome on/off |
 | Ctrl+E | Split the selected clip at the playhead |
 | Ctrl+D | Duplicate clip |
@@ -88,10 +103,13 @@ Plain JavaScript modules and the Web Audio API. There's no framework and no buil
 js/
   state.js            project model, clip/loop math, undo, events
   controller.js       transport, recording, clip ops, import/export
+  tools.js            audio clip processing (vocal split, cleanup, auto-tune, stretch…)
   audio/              synth instruments + drum kit, mixer, scheduler, mic recorder
   analysis/pitch.js   YIN pitch tracking → notes, key detection
   analysis/rhythm.js  BPM detection, beatbox onset + timbre classification
+  analysis/dsp.js     STFT vocal separation, spectral denoise, WSOLA stretch, pitch shift
+  analysis/worker.js  runs dsp.js off the main thread
   compose.js          chord picking, bass and drum generation
-  ui/                 timeline, piano roll, step sequencer, keyboard
+  ui/                 timeline, edit / sound / mix / play tabs, piano roll, step sequencer
 tests/                unit tests for the analysis and clip math (npm test)
 ```

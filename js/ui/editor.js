@@ -60,9 +60,6 @@ function audioToolsHtml(clip) {
   const off = Math.abs(clip.srcBpm - p.bpm) > 0.05;
   return `<div class="tools"><div class="wave"><canvas></canvas></div>
     <div><div class="group-title">AI tools</div><div class="chips">
-      <button class="ai" data-ed="stems" title="Make two new tracks: the vocals and the music">🎧 Split vocals / music</button>
-      <button class="ai" data-ed="novocals" title="Remove the lead vocal and keep the music (karaoke)">🔇 Remove vocals</button>
-      <button class="ai" data-ed="onlyvocals" title="Keep only the lead vocal">🎤 Keep only vocals</button>
       <button class="ai" data-ed="denoise" title="Remove hiss, hum, fans and other steady background noise">✨ Clean up noise</button>
       <button class="ai" data-ed="tune" title="Pull sung notes onto the right pitch in the song's key">🎯 Auto-tune</button>
     </div></div>
@@ -172,9 +169,6 @@ function onClick(e) {
     }
     case 'hum2inst': return C.convertAudioClip(clip.id, 'melody', host.querySelector('[data-conv]').value);
     case 'bb2drums': return C.convertAudioClip(clip.id, 'drums');
-    case 'stems': return T.splitStems(clip.id);
-    case 'novocals': return T.processClip(clip.id, 'separateVocals', ['instrumental', 1]);
-    case 'onlyvocals': return T.processClip(clip.id, 'separateVocals', ['vocals', 1]);
     case 'denoise': return T.processClip(clip.id, 'denoise', [0.75]);
     case 'tune': return T.processClip(clip.id, 'pitchCorrect');
     case 'norm': return T.processClip(clip.id, 'normalize', []);

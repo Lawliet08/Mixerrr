@@ -29,8 +29,7 @@ loop and mix it.
 - **Cut & loop.** Drag clips to move them (Alt-drag copies), drag the right edge to loop or
   extend, drag the left edge to trim, use ✂ to cut, or split at the playhead. The loop region
   on the ruler repeats a section while you build it.
-- **🎧 AI audio tools.** On any recording or imported song: split it into Vocals and
-  Instrumental tracks, remove the vocals (karaoke), keep only the vocals, clean up background
+- **🎧 AI audio tools.** On any recording or imported song: clean up background
   noise (hiss, hum, fans), auto-tune to the song's key, change pitch without changing speed,
   match the project tempo without changing pitch, normalize, fade and reverse. Processing runs
   in a background worker with a progress bar.
@@ -94,7 +93,7 @@ a debug key so you can sideload it: copy it to your phone, open it, and allow
 ## Using it
 
 Everything starts from **＋ Create**: hum a melody, beatbox a beat, record audio, play an
-instrument, open the drum machine, add an auto band, split a song, or import audio.
+instrument, open the drum machine, add an auto band, or import audio.
 Tap a clip to edit it in the bottom panel. Its tabs are **Edit** (the clip), **Sound**
 (the track's instrument and effects), **Mix** and **Play** (keyboard or drum pads).
 
@@ -122,11 +121,11 @@ Plain JavaScript modules and the Web Audio API. There's no framework and no buil
 js/
   state.js            project model, clip/loop math, undo, events
   controller.js       transport, recording, clip ops, import/export
-  tools.js            audio clip processing (vocal split, cleanup, auto-tune, stretch…)
+  tools.js            audio clip processing (cleanup, auto-tune, stretch…)
   audio/              sampler, synth instruments + drum kit, mixer, scheduler, mic recorder
   analysis/pitch.js   YIN pitch tracking → notes, key detection
   analysis/rhythm.js  BPM detection, beatbox onset + timbre classification
-  analysis/dsp.js     STFT vocal separation, spectral denoise, WSOLA stretch, pitch shift
+  analysis/dsp.js     spectral denoise, WSOLA stretch, pitch shift
   analysis/worker.js  runs dsp.js off the main thread
   compose.js          chord picking, bass and drum generation
   ui/                 timeline, edit / sound / mix / play tabs, piano roll, step sequencer

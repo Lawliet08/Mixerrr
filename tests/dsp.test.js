@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { separateVocals, denoise, timeStretch, pitchShift, pitchCorrect, normalize, reverse, fade } from '../js/analysis/dsp.js';
+import { denoise, timeStretch, pitchShift, pitchCorrect, normalize, reverse, fade } from '../js/analysis/dsp.js';
 import { pitchTrack } from '../js/analysis/pitch.js';
 
 const SR = 44100;
@@ -20,23 +20,6 @@ function level(x, f) {
 const dB = (a, b) => 20 * Math.log10(a / b);
 const median = (a) => a.slice().sort((p, q) => p - q)[a.length >> 1];
 const pitchOf = (x) => median(pitchTrack(x, SR).frames.filter((f) => f.f0 > 0).map((f) => f.f0));
-
-test('vocal remover: removes the centred voice, keeps panned instruments', () => {
-  const voice = tone(523.25, 3);          // centred
-  const guitar = tone(196, 3, 0.3, 1);    // hard left
-  const keys = tone(1318.5, 3, 0.2, 1);   // hard right
-  const L = voice.map((v, i) => v + guitar[i]);
-  const R = voice.map((v, i) => v + keys[i]);
-  const inst = separateVocals({ channels: [L, R], sr: SR }, 'instrumental');
-  assert.ok(dB(level(L, 523.25), level(inst.channels[0], 523.25)) > 15, 'voice not removed from L');
-  assert.ok(dB(level(R, 523.25), level(inst.channels[1], 523.25)) > 15, 'voice not removed from R');
-  assert.ok(Math.abs(dB(level(L, 196), level(inst.channels[0], 196))) < 2, 'guitar damaged');
-  assert.ok(Math.abs(dB(level(R, 1318.5), level(inst.channels[1], 1318.5))) < 2, 'keys damaged');
-
-  const voc = separateVocals({ channels: [L, R], sr: SR }, 'vocals');
-  assert.ok(Math.abs(dB(level(L, 523.25), level(voc.channels[0], 523.25))) < 3, 'voice lost when isolating');
-  assert.ok(dB(level(L, 196), level(voc.channels[0], 196)) > 15, 'guitar left in vocal stem');
-});
 
 test('noise clean-up lowers hiss and keeps the voice', () => {
   const n = 3 * SR;

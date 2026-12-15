@@ -1,15 +1,14 @@
-// Audio clip processing: vocal split / removal, noise cleanup, auto-tune, stretch, pitch and simple edits.
+// Audio clip processing: noise cleanup, auto-tune, stretch, pitch and simple edits.
 // Each op renders a new buffer (the original stays in IndexedDB so Undo works).
 import { app, resumeAudio } from './app.js';
-import { store, emit, checkpoint, changed, findClip, uid, makeTrack, colorFor, cloneClip } from './state.js';
+import { store, emit, checkpoint, changed, findClip, uid } from './state.js';
 import { runDsp } from './audio/process.js';
 import { keyName } from './analysis/pitch.js';
 import { saveBuffer } from './storage.js';
 import { toast, busy } from './ui/dom.js';
-import { gatherMelody, importFiles } from './controller.js';
+import { gatherMelody } from './controller.js';
 
 const LABELS = {
-  separateVocals: 'Separating vocals and music',
   denoise: 'Cleaning up background noise',
   pitchCorrect: 'Auto-tuning',
   timeStretch: 'Changing the tempo',
@@ -71,7 +70,6 @@ export async function processClip(clipId, op, args = [], { quiet = false } = {})
   emit('select');
   if (!quiet) {
     const msg = {
-      separateVocals: args[0] === 'vocals' ? '🎤 Kept only the vocals' : '🎧 Vocals removed',
       denoise: '✨ Background noise reduced',
       pitchCorrect: `🎯 Tuned ${res.corrected ?? ''} notes${args[0] ? ' to ' + keyName(args[0]) : ''}`,
       timeStretch: 'Tempo changed, pitch kept',
@@ -104,62 +102,5 @@ export function matchTempo(clipId) {
   });
 }
 
-// Split a clip into two new tracks: Vocals and Instrumental. The original track is muted.
-export async function splitStems(clipId) {
-  const f = findClip(clipId);
-  if (!f || f.track.kind !== 'audio') return;
-  const { track, clip } = f;
-  const buf = store.buffers.get(clip.bufferId);
-  if (!buf) return toast('The audio for this clip is missing', 'error');
-  await resumeAudio();
-  const b = busy('Separating vocals and music…');
-  let voc, ins;
-  try {
-    voc = await runDsp('separateVocals', buf, ['vocals', 1], (x) => b.progress(x * 0.5));
-    ins = await runDsp('separateVocals', buf, ['instrumental', 1], (x) => b.progress(0.5 + x * 0.5));
-  } catch (e) {
-    console.error(e);
-    toast('Separation failed: ' + e.message, 'error');
-    return;
-  } finally {
-    b.done();
-  }
-  const p = store.project;
-  checkpoint();
-  const at = p.tracks.indexOf(track) + 1;
-  const mk = (res, name) => {
-    const { id } = toBuffer(res);
-    const t = makeTrack('audio', { name, color: colorFor(p) });
-    const c = cloneClip(clip);
-    c.bufferId = id;
-    c.name = name;
-    t.clips.push(c);
-    return t;
-  };
-  const tv = mk(voc, 'Vocals');
-  tv.fx = { eqLow: -3, eqMid: 1, eqHigh: 2, comp: 0.4, drive: 0, echo: 0 };
-  const ti = mk(ins, 'Instrumental');
-  p.tracks.splice(at, 0, tv, ti);
-  track.mute = true;
-  store.ui.selectedTrackId = tv.id;
-  store.ui.selectedClipId = tv.clips[0].id;
-  changed();
-  emit('select');
-  toast(
-    buf.numberOfChannels > 1
-      ? '🎧 Split into Vocals and Instrumental. The original track is muted.'
-      : '🎧 Split done. This file is mono, so the split is softer. Stereo songs separate much better.',
-    'success',
-    6000,
-  );
-}
-
 // Clean a fresh mic take in the background (setting: auto clean-up).
 export const autoClean = (clipId) => processClip(clipId, 'denoise', [0.6], { quiet: true });
-
-// Make a new audio track from an imported file and split it right away.
-export async function importAndSplit(file) {
-  await importFiles([file]);
-  const id = store.ui.selectedClipId;
-  if (id) await splitStems(id);
-}

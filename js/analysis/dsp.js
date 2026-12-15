@@ -1,5 +1,5 @@
 // Offline audio processing on raw channel data: {channels: Float32Array[], sr}.
-// Vocal removal / isolation, noise clean-up, time-stretch (keeps pitch), pitch shift,
+// Noise clean-up, time-stretch (keeps pitch), pitch shift,
 // pitch correction, and simple clip edits. Pure JS so it runs in browsers, the Android
 // WebView and Node tests.
 import { pitchTrack, framesToNotes, snapToScale } from './pitch.js';
@@ -133,61 +133,6 @@ function stftProcess(channels, N, H, fn, analysisOnly = false) {
 }
 
 const fftSizeFor = (sr) => (sr > 32000 ? 4096 : 2048);
-
-// ---------- vocal separation ----------
-
-// mode: 'vocals' keeps the lead vocal, 'instrumental' removes it. strength 0..1.
-// Stereo: the lead vocal is almost always mixed dead centre, so each frequency bin is scored by
-// how identical (same level, same phase) it is in both channels, weighted toward the vocal range.
-// Mono: falls back to a gentler vocal-band mask on tonal (sustained) bins.
-export function separateVocals({ channels, sr }, mode = 'instrumental', strength = 1) {
-  const N = fftSizeFor(sr), H = N / 4;
-  const half = N / 2;
-  const band = new Float32Array(half + 1);
-  for (let k = 0; k <= half; k++) {
-    const f = (k * sr) / N;
-    // vocal energy lives roughly 120 Hz – 8 kHz; protect bass/kick and the very top
-    const lo = 1 / (1 + Math.pow(120 / Math.max(f, 1), 4));
-    const hi = 1 / (1 + Math.pow(f / 9000, 3));
-    band[k] = lo * hi;
-  }
-  const prevMask = new Float32Array(half + 1);
-  const stereo = channels.length >= 2;
-  const src = stereo ? [channels[0], channels[1]] : [channels[0]];
-  const out = stftProcess(src, N, H, (f, specs) => {
-    for (let k = 0; k <= half; k++) {
-      let m;
-      if (stereo) {
-        const a = specs[0], b = specs[1];
-        const lr = a.re[k] * b.re[k] + a.im[k] * b.im[k]; // Re(L·R*)
-        const ll = a.re[k] ** 2 + a.im[k] ** 2, rr = b.re[k] ** 2 + b.im[k] ** 2;
-        const sim = ll + rr > 1e-12 ? Math.max(0, (2 * lr) / (ll + rr)) : 0;
-        m = Math.pow(sim, 6) * band[k];
-      } else {
-        m = 0.6 * band[k];
-      }
-      m = 0.6 * m + 0.4 * prevMask[k]; // temporal smoothing reduces "watery" artefacts
-      prevMask[k] = m;
-      const g = mode === 'vocals' ? m * strength + (1 - strength) : 1 - m * strength;
-      for (const s of specs) {
-        s.re[k] *= g;
-        s.im[k] *= g;
-        if (k > 0 && k < half) {
-          s.re[N - k] *= g;
-          s.im[N - k] *= g;
-        }
-      }
-    }
-  });
-  if (!stereo) return { channels: [out[0]], sr };
-  if (mode === 'vocals') {
-    // vocals sit in the middle: collapse to a centred stereo image
-    const mid = new Float32Array(out[0].length);
-    for (let i = 0; i < mid.length; i++) mid[i] = 0.5 * (out[0][i] + out[1][i]);
-    return { channels: [mid, Float32Array.from(mid)], sr };
-  }
-  return { channels: out, sr };
-}
 
 // ---------- noise clean-up ----------
 

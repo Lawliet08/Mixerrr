@@ -10,7 +10,6 @@ import { toast, isTyping, esc } from './ui/dom.js';
 import { saveProject, loadProject, loadBuffer, listProjects, deleteProject, setCurrent } from './storage.js';
 import { NOTE_NAMES, keyName } from './analysis/pitch.js';
 import { DRUM_PRESETS } from './compose.js';
-import { splitStems } from './tools.js';
 import * as C from './controller.js';
 import { loadIndex, ensureAll } from './audio/sampler.js';
 import { registerSampled } from './audio/instruments.js';
@@ -64,7 +63,7 @@ async function boot() {
   window.addEventListener('pointerdown', () => resumeAudio(), { once: true, capture: true });
   if (!localStorage.getItem('mixerrr-seen-help')) {
     localStorage.setItem('mixerrr-seen-help', '1');
-    setTimeout(() => toast('👋 Welcome! Tap ＋ Create to hum a melody, beatbox, record or split a song.', 'info', 7000), 400);
+    setTimeout(() => toast('👋 Welcome! Tap ＋ Create to hum a melody, beatbox, record or play.', 'info', 7000), 400);
   }
 }
 
@@ -278,13 +277,7 @@ function wire() {
     const t = e.target.dataset.target ? JSON.parse(e.target.dataset.target) : {};
     const files = [...e.target.files];
     e.target.value = '';
-    if (t.split) {
-      for (const f of files) {
-        await C.importFiles([f]);
-        const id = store.ui.selectedClipId;
-        if (id) await splitStems(id);
-      }
-    } else C.importFiles(files, t.trackId, t.at);
+    C.importFiles(files, t.trackId, t.at);
   };
   let dragDepth = 0;
   window.addEventListener('dragenter', (e) => {
@@ -360,7 +353,6 @@ function create(v) {
   if (v === 'voice') return C.quickRecord('audio');
   if (v === 'band') return openMatch();
   if (v === 'import') return pickFiles();
-  if (v === 'split') return pickFiles({ split: true });
   if (v === 'drums') {
     C.addTrack('drums');
     return setTab('edit');

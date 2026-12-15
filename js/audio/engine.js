@@ -1,6 +1,7 @@
 // Transport + look-ahead scheduler. The same scheduling code renders exports offline.
 import { clipNotes, clipSegments, effBpm, mod } from '../state.js';
-import { playNote, playDrum, playClick } from './instruments.js';
+import { playNote, playDrum, playClick, kitOf } from './instruments.js';
+import { ensureAll } from './sampler.js';
 import { Mixer } from './mixer.js';
 
 const LOOKAHEAD = 0.15; // seconds scheduled ahead
@@ -128,7 +129,7 @@ export class Engine {
             const end = Math.min(nb + n.d, cutoff);
             if (end <= nb) continue;
             const v = track.kind === 'drums'
-              ? playDrum(this.ctx, dest, n.p, T(nb), n.v)
+              ? playDrum(this.ctx, dest, n.p, T(nb), n.v, kitOf(track))
               : playNote(this.ctx, dest, track.instrument, n.p, T(nb), n.v, (end - nb) * spb);
             this.voices.add(v);
           }
@@ -172,12 +173,17 @@ export class Engine {
   }
 }
 
+// Instrument and kit ids a project uses (so their samples can be loaded first).
+export const soundsOf = (project) =>
+  project.tracks.filter((t) => t.clips.length || t.kind !== 'audio').map((t) => (t.kind === 'synth' ? t.instrument : t.kind === 'drums' ? kitOf(t) : null)).filter(Boolean);
+
 // Render [fromBeat, toBeat) of a project to an AudioBuffer.
 export async function renderMix(project, getBuffer, fromBeat, toBeat, sampleRate = 44100) {
   const spb = 60 / project.bpm;
   const tail = 2.5;
   const len = Math.ceil(((toBeat - fromBeat) * spb + tail) * sampleRate);
   const ctx = new OfflineAudioContext(2, len, sampleRate);
+  await ensureAll(ctx, soundsOf(project));
   const mixer = new Mixer(ctx);
   mixer.sync(project);
   const eng = new Engine(ctx, mixer, () => project, getBuffer, { metronome: () => false });

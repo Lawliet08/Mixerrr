@@ -427,3 +427,11 @@ body.dragging #drop-hint { display: flex; }
   .bk { font-size: 0; }
 }
 .ed-props .row2 select { flex: 1.4; min-width: 0; }
+.chips.cats { margin-bottom: 8px; }
+.chips.cats button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chips.cats button.cur:not(.on) { border-color: var(--accent); }
+.inst-grid button small { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.inst-grid button.loading { opacity: 0.6; }
+.inst-grid button.loading::after { content: ''; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line2); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
+
+.credits { font-size: 12px; color: var(--muted, #8a8f98); margin: 10px 0 0; }

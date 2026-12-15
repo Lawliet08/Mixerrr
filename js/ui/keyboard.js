@@ -7,7 +7,7 @@ import * as C from '../controller.js';
 
 const host = document.getElementById('panel-play');
 const KEYMAP = { a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 10, j: 11, k: 12, o: 13, l: 14, p: 15, ';': 16, "'": 17 };
-const PADKEYS = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k'];
+const PADKEYS = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', ';'];
 const BLACK = new Set([1, 3, 6, 8, 10]);
 let octave = 4;
 let mode = null;
@@ -155,7 +155,7 @@ async function connectMidi() {
           const [st, note, vel] = m.data;
           const cmd = st & 0xf0;
           const { track } = selection();
-          const key = track?.kind === 'drums' ? [36, 38, 39, 42, 46, 41, 45, 37].indexOf(note) : note;
+          const key = track?.kind === 'drums' ? [36, 38, 39, 42, 46, 45, 50, 37, 49, 51].indexOf(note) : note;
           if (key < 0) return;
           if (cmd === 0x90 && vel > 0) C.noteOn(key, vel / 127);
           else if (cmd === 0x80 || (cmd === 0x90 && vel === 0)) C.noteOff(key);

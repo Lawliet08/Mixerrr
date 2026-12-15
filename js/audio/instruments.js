@@ -1,4 +1,6 @@
-// Synthesized instruments and drum kit (no samples needed).
+// Instruments: sampled (recorded) instruments and kits from sampler.js, plus synthesized ones.
+// Synth patches also stand in for a sampled instrument while its samples are loading.
+import { playSampled, playKitHit, isSampled, isKit, ensure, sampledInstruments, sampledKits } from './sampler.js';
 
 export const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
@@ -72,14 +74,50 @@ export const INSTRUMENTS = {
   },
 };
 
-export const INSTRUMENT_LIST = Object.entries(INSTRUMENTS).map(([id, v]) => ({ id, name: v.name }));
+// Synth patches by id. INSTRUMENTS (below) is what the app lists; sampled ones replace these.
+const SYNTH = { ...INSTRUMENTS };
+for (const [id, name] of Object.entries({ bass: 'Analog Bass', subbass: 'Sub Bass', pluck: 'Analog Pluck', lead: 'Analog Lead', pad: 'Analog Pad' })) {
+  INSTRUMENTS[id] = { ...INSTRUMENTS[id], name, cat: 'Synths' };
+}
+const FALLBACK = { Pianos: 'piano', Organs: 'organ', Mallets: 'bell', Guitars: 'pluck', Bass: 'bass', Strings: 'strings', Voices: 'pad', Brass: 'brass', Woodwinds: 'flute', Synths: 'lead', World: 'pluck' };
 
-export const DRUM_NAMES = ['Kick', 'Snare', 'Clap', 'Closed Hat', 'Open Hat', 'Low Tom', 'High Tom', 'Rim'];
+export const INSTRUMENT_LIST = Object.entries(INSTRUMENTS).map(([id, v]) => ({ id, name: v.name, cat: v.cat || 'Synths' }));
+export const CATEGORIES = ['Pianos', 'Organs', 'Mallets', 'Guitars', 'Bass', 'Strings', 'Voices', 'Brass', 'Woodwinds', 'Synths', 'World'];
+
+export const DRUM_NAMES = ['Kick', 'Snare', 'Clap', 'Closed Hat', 'Open Hat', 'Low Tom', 'High Tom', 'Rim', 'Crash', 'Ride'];
+export const KIT_LIST = [{ id: 'synth', name: 'Classic Synth Kit' }];
+export const DEFAULT_KIT = 'standard';
+
+// Call once samples/index.json is loaded: adds the sampled instruments and kits.
+export function registerSampled() {
+  for (const i of sampledInstruments()) {
+    INSTRUMENTS[i.id] = { name: i.name, range: i.range, cat: i.cat, sampled: true, synth: SYNTH[i.id] ? i.id : FALLBACK[i.cat] || 'piano' };
+  }
+  INSTRUMENT_LIST.length = 0;
+  const order = (v) => CATEGORIES.indexOf(v.cat || 'Synths');
+  const all = Object.entries(INSTRUMENTS).map(([id, v]) => ({ id, name: v.name, cat: v.cat || 'Synths', sampled: !!v.sampled }));
+  // stable: categories in order, sampled before analog synths within a category
+  all.sort((a, b) => order(a) - order(b) || (b.sampled - a.sampled));
+  INSTRUMENT_LIST.push(...all);
+  KIT_LIST.length = 0;
+  KIT_LIST.push(...sampledKits().map((k) => ({ id: k.id, name: k.name })), { id: 'synth', name: 'Classic Synth Kit' });
+}
+
+export const kitOf = (track) => (track.kit && (track.kit === 'synth' || isKit(track.kit)) ? track.kit : isKit(DEFAULT_KIT) ? DEFAULT_KIT : 'synth');
 
 // Play one note. If dur (seconds) is given the note is fully scheduled; otherwise call
 // handle.release(time) later (live keyboard). Returns {release, kill, end}.
 export function playNote(ctx, dest, instId, midi, t, vel = 0.8, dur = null) {
-  const p = INSTRUMENTS[instId] || INSTRUMENTS.piano;
+  const info = INSTRUMENTS[instId];
+  if (info?.sampled || isSampled(instId)) {
+    const h = playSampled(ctx, dest, instId, midi, t, vel, dur);
+    if (h) return h;
+    ensure(ctx, instId); // play the synth stand-in this time; samples arrive shortly
+  }
+  return playSynth(ctx, dest, SYNTH[info?.synth || instId] || SYNTH.piano, midi, t, vel, dur);
+}
+
+function playSynth(ctx, dest, p, midi, t, vel, dur) {
   const f = mtof(midi);
   const { a, d, s, r } = p.env;
   const peak = (p.gain ?? 0.35) * (0.3 + 0.7 * vel);
@@ -237,7 +275,16 @@ function hiss(ctx, out, srcs, t, type, freq, q, peak, decay) {
   srcs.push(n);
 }
 
-export function playDrum(ctx, dest, idx, t, vel = 0.9) {
+export function playDrum(ctx, dest, idx, t, vel = 0.9, kit = DEFAULT_KIT) {
+  if (kit !== 'synth') {
+    const h = playKitHit(ctx, dest, kit, idx, t, vel);
+    if (h) return h;
+    ensure(ctx, kit);
+  }
+  return synthDrum(ctx, dest, idx, t, vel);
+}
+
+function synthDrum(ctx, dest, idx, t, vel) {
   const out = ctx.createGain();
   out.gain.value = 0.3 + 0.7 * vel;
   out.connect(dest);
@@ -285,6 +332,16 @@ export function playDrum(ctx, dest, idx, t, vel = 0.9) {
     case 6: // high tom
       tone(ctx, out, srcs, t, 'sine', 230, 150, 0.2, 0.7, 0.3);
       len = 0.35;
+      break;
+    case 8: // crash
+      hiss(ctx, out, srcs, t, 'highpass', 4500, 0.5, 0.45, 1.6);
+      hiss(ctx, out, srcs, t, 'bandpass', 9000, 0.8, 0.2, 0.9);
+      len = 1.7;
+      break;
+    case 9: // ride
+      hiss(ctx, out, srcs, t, 'bandpass', 8000, 1.2, 0.25, 0.9);
+      tone(ctx, out, srcs, t, 'triangle', 3150, 3150, 0, 0.06, 0.7);
+      len = 1.0;
       break;
     default: // rim
       tone(ctx, out, srcs, t, 'triangle', 1700, 1700, 0, 0.45, 0.03);

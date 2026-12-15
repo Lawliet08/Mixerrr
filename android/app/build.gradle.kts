@@ -6,7 +6,7 @@ plugins {
 val webOut = layout.buildDirectory.dir("generated/webassets")
 val copyWebApp by tasks.registering(Sync::class) {
     from(rootDir.parentFile) {
-        include("index.html", "css/**", "js/**")
+        include("index.html", "css/**", "js/**", "samples/*.mp3", "samples/index.json", "samples/LICENSE.txt")
     }
     into(webOut.map { it.dir("www") })
 }
@@ -19,8 +19,8 @@ android {
         applicationId = "com.mixerrr.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
     }
 
     sourceSets["main"].assets.srcDir(webOut)

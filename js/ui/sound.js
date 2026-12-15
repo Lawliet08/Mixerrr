@@ -1,14 +1,16 @@
 // Sound tab: instrument, one-tap presets and effects for the selected track.
 import { store, on, selection, checkpoint, changed, markDirty, change, emit } from '../state.js';
 import { app } from '../app.js';
-import { INSTRUMENT_LIST } from '../audio/instruments.js';
+import { INSTRUMENT_LIST, CATEGORIES, KIT_LIST, kitOf } from '../audio/instruments.js';
+import { ensure, isLoaded } from '../audio/sampler.js';
 import { FX_DEFAULTS, FX_PRESETS } from '../audio/mixer.js';
 import { esc } from './dom.js';
 import * as C from '../controller.js';
 
 const host = document.getElementById('panel-track');
 const ICONS = { synth: '🎹', drums: '🥁', audio: '🎙' };
-const INST_ICON = { piano: '🎹', epiano: '🎹', organ: '⛪', bass: '🎸', subbass: '🔊', pluck: '🪕', lead: '⚡', pad: '☁', strings: '🎻', bell: '🔔', flute: '🪈', brass: '🎺' };
+const CAT_ICON = { Pianos: '🎹', Organs: '🪗', Mallets: '🔔', Guitars: '🎸', Bass: '🎸', Strings: '🎻', Voices: '🎤', Brass: '🎺', Woodwinds: '🎷', Synths: '🎛', World: '🪕' };
+let cat = null; // category shown in the instrument browser
 
 // [key, label, min, max, step, format]
 const KNOBS = [
@@ -50,9 +52,18 @@ function render() {
     host.innerHTML = '<div class="kb-msg">Select a track to change how it sounds.</div>';
     return;
   }
-  const inst = t.kind === 'synth'
-    ? `<div><div class="group-title">Instrument</div><div class="inst-grid">${INSTRUMENT_LIST.map((i) => `<button data-inst="${i.id}" class="${i.id === t.instrument ? 'on' : ''}"><i>${INST_ICON[i.id] || '🎵'}</i>${esc(i.name)}</button>`).join('')}</div></div>`
-    : '';
+  let inst = '';
+  if (t.kind === 'synth') {
+    const curCat = INSTRUMENT_LIST.find((i) => i.id === t.instrument)?.cat || 'Pianos';
+    const c = cat && CATEGORIES.includes(cat) ? cat : curCat;
+    const cats = CATEGORIES.filter((k) => INSTRUMENT_LIST.some((i) => i.cat === k));
+    inst = `<div><div class="group-title">Instrument</div>
+      <div class="chips cats">${cats.map((k) => `<button data-cat="${k}" class="${k === c ? 'on' : ''}${k === curCat ? ' cur' : ''}">${CAT_ICON[k] || '🎵'} ${k}</button>`).join('')}</div>
+      <div class="inst-grid">${INSTRUMENT_LIST.filter((i) => i.cat === c).map((i) => `<button data-inst="${i.id}" class="${i.id === t.instrument ? 'on' : ''}">${esc(i.name)}${i.sampled ? '' : '<small>synth</small>'}</button>`).join('')}</div></div>`;
+  } else if (t.kind === 'drums') {
+    const k = kitOf(t);
+    inst = `<div><div class="group-title">Drum kit</div><div class="inst-grid">${KIT_LIST.map((x) => `<button data-kit="${x.id}" class="${x.id === k ? 'on' : ''}">🥁 ${esc(x.name)}</button>`).join('')}</div></div>`;
+  }
   const fx = { ...FX_DEFAULTS, ...(t.fx || {}) };
   const cur = Object.entries(FX_PRESETS).find(([, v]) => Object.keys(v).every((k) => Math.abs((k === 'send' ? t.send : fx[k]) - v[k]) < 1e-6))?.[0];
   host.innerHTML = `<div class="sound">
@@ -93,13 +104,41 @@ function onChange(e) {
   if (e.target.dataset.name !== undefined) change(() => (t.name = e.target.value.trim() || t.name));
 }
 
+// Load the samples first (shows "loading" on the button) so the preview is the real sound.
+function previewWhenLoaded(t, id, fn) {
+  if (isLoaded(id)) return fn();
+  const btn = host.querySelector(`[data-inst="${id}"],[data-kit="${id}"]`);
+  btn?.classList.add('loading');
+  ensure(app.ctx, id).then(() => {
+    host.querySelector(`[data-inst="${id}"],[data-kit="${id}"]`)?.classList.remove('loading');
+    fn();
+  });
+}
+
 function onClick(e) {
   const { track: t } = selection();
   if (!t) return;
+  const cb = e.target.closest('[data-cat]');
+  if (cb) {
+    cat = cb.dataset.cat;
+    return render();
+  }
   const ib = e.target.closest('[data-inst]');
   if (ib) {
-    change(() => (t.instrument = ib.dataset.inst));
-    C.preview(t, 60, 0.6);
+    const id = ib.dataset.inst;
+    change(() => (t.instrument = id));
+    previewWhenLoaded(t, id, () => C.preview(t, 60, 0.9));
+    return;
+  }
+  const kb = e.target.closest('[data-kit]');
+  if (kb) {
+    const id = kb.dataset.kit;
+    change(() => (t.kit = id));
+    previewWhenLoaded(t, id, () => {
+      C.preview(t, 0);
+      setTimeout(() => C.preview(t, 3), 220);
+      setTimeout(() => C.preview(t, 1), 440);
+    });
     return;
   }
   const pb = e.target.closest('[data-preset]');

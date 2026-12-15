@@ -10,9 +10,12 @@ loop and mix it.
 
 - **🎤 Hum → instrument.** Hum or sing a melody and it's turned into notes (pitch tracking,
   auto-tuning, snapped to the beat grid and the detected key). Play it back on any of
-  12 instruments: piano, electric piano, organ, synth bass, sub bass, pluck, lead, pad,
-  strings, bell, flute, brass.
+  over 100 real sampled instruments: grand, bright and electric pianos, organs, mallets,
+  acoustic, electric and bass guitars, solo and ensemble strings, choirs, brass, woodwinds,
+  synths and world instruments.
 - **🥁 Beatbox → drums.** "Boom / psh / tss" becomes kick, snare and hi-hat on the drum kit.
+  Seven sampled kits (Studio, Room, Rock, Electronic, 808, Jazz, Brush) with velocity layers
+  and hi-hat choke.
 - **🎹 Play instruments.** Use your computer keyboard (`A W S E D F T G Y H U J K…`), the
   on-screen keys/pads, or a USB/Bluetooth MIDI keyboard. Record what you play, quantized
   to the grid.
@@ -33,7 +36,7 @@ loop and mix it.
   in a background worker with a progress bar.
 - **Edit.** Piano roll for melodies, step sequencer with presets for drums (Pop, Rock,
   Hip-hop, House, Trap, Reggaeton, Funk, Half-time), and transpose, quantize and fix-to-key.
-- **Sound & mix.** Per track: 12 instruments, one-tap sound presets (Vocal polish, Radio
+- **Sound & mix.** Per track: any instrument or kit, one-tap sound presets (Vocal polish, Radio
   voice, Big room, Punchy drums, Lo-fi…), 3-band EQ, compressor, drive, tempo-synced echo and
   reverb. A Mix tab with faders, pan, mute/solo and meters, plus a master limiter.
 - **Export** the whole song, the loop region, or stems (one WAV per track).
@@ -104,12 +107,30 @@ js/
   state.js            project model, clip/loop math, undo, events
   controller.js       transport, recording, clip ops, import/export
   tools.js            audio clip processing (vocal split, cleanup, auto-tune, stretch…)
-  audio/              synth instruments + drum kit, mixer, scheduler, mic recorder
+  audio/              sampler, synth instruments + drum kit, mixer, scheduler, mic recorder
   analysis/pitch.js   YIN pitch tracking → notes, key detection
   analysis/rhythm.js  BPM detection, beatbox onset + timbre classification
   analysis/dsp.js     STFT vocal separation, spectral denoise, WSOLA stretch, pitch shift
   analysis/worker.js  runs dsp.js off the main thread
   compose.js          chord picking, bass and drum generation
   ui/                 timeline, edit / sound / mix / play tabs, piano roll, step sequencer
+samples/              one MP3 per instrument / kit + index.json (zones, loop points)
+tools/build_samples.py renders samples/ from a SoundFont
 tests/                unit tests for the analysis and clip math (npm test)
+```
+
+### Instrument samples
+
+Every note of every instrument is a real recording rendered from the
+[MuseScore General](https://musescore.org/en/handbook/3/soundfonts-and-sfz-files) SoundFont
+(MIT, with parts CC0 / public domain; see `samples/LICENSE.txt`). Pianos are sampled every
+4 semitones at 3 velocities, other instruments every 3 semitones, sustained sounds are
+seamlessly looped, and each instrument loads only when a track uses it. To rebuild:
+
+```bash
+sudo apt-get install fluidsynth ffmpeg musescore-general-soundfont-lossless
+```
+
+```bash
+python3 tools/build_samples.py
 ```

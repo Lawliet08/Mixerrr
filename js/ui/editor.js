@@ -67,7 +67,7 @@ function audioToolsHtml(clip) {
       <button class="ai" data-ed="tune" title="Pull sung notes onto the right pitch in the song's key">🎯 Auto-tune</button>
     </div></div>
     <div><div class="group-title">Turn into</div><div class="chips">
-      <span class="sel"><select data-conv>${INSTRUMENT_LIST.map((i) => `<option value="${i.id}">${i.name}</option>`).join('')}</select></span>
+      <span class="sel"><select data-conv>${[...new Set(INSTRUMENT_LIST.map((i) => i.cat))].map((c) => `<optgroup label="${c}">${INSTRUMENT_LIST.filter((i) => i.cat === c).map((i) => `<option value="${i.id}">${i.name}</option>`).join('')}</optgroup>`).join('')}</select></span>
       <button data-ed="hum2inst" title="Detect the melody and play it with this instrument">🎵 Notes</button>
       <button data-ed="bb2drums" title="Detect beatbox hits and play them on the drum kit">🥁 Drum beat</button>
     </div></div>

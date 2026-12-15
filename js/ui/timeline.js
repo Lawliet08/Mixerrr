@@ -4,7 +4,7 @@ import {
   contentLen, clipNotes, effBpm, mod, cloneClip, makeMidiClip,
 } from '../state.js';
 import { app } from '../app.js';
-import { INSTRUMENT_LIST } from '../audio/instruments.js';
+import { INSTRUMENT_LIST, DRUM_NAMES, KIT_LIST, kitOf } from '../audio/instruments.js';
 import { getPeaks } from '../audio/peaks.js';
 import { el, esc, setupCanvas } from './dom.js';
 import * as C from '../controller.js';
@@ -97,7 +97,7 @@ function trackRow(t, w) {
 
 function headerHtml(t) {
   const sub = t.kind === 'synth' ? (INSTRUMENT_LIST.find((i) => i.id === t.instrument)?.name || 'Instrument')
-    : t.kind === 'drums' ? 'Drum kit' : 'Audio';
+    : t.kind === 'drums' ? KIT_LIST.find((k) => k.id === kitOf(t))?.name || 'Drum kit' : 'Audio';
   return `<div class="th-ico">${ICONS[t.kind]}</div><div class="th-name" title="${esc(t.name)}">${esc(t.name)}</div>
   <div class="th-btns"><button class="tb mute${t.mute ? ' on' : ''}" data-act="mute" title="Mute">M</button><button class="tb solo${t.solo ? ' on' : ''}" data-act="solo" title="Solo">S</button></div>
   <div class="th-sub">${esc(sub)}</div><div class="th-meter"><i></i></div>`;
@@ -173,7 +173,7 @@ function drawClip(d, t, c) {
   const notes = clipNotes(c, 0, c.length);
   g.fillStyle = 'rgba(255,255,255,0.85)';
   if (t.kind === 'drums') {
-    const rh = H / 8;
+    const rh = H / DRUM_NAMES.length;
     for (const n of notes) g.fillRect(n.x * P, top + n.p * rh, Math.max(2, Math.min(n.d, 0.2) * P), Math.max(1, rh - 1));
   } else {
     if (!c.notes.length) return;

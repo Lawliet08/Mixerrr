@@ -4,7 +4,9 @@ import {
   store, emit, checkpoint, changed, change, selection, select, findTrack, findClip, uid,
   makeTrack, makeMidiClip, makeAudioClip, colorFor, splitClip, cloneClip, contentLen, effBpm, clipNotes, songEnd,
 } from './state.js';
-import { playNote, playDrum, INSTRUMENTS } from './audio/instruments.js';
+import { playNote, playDrum, INSTRUMENTS, kitOf } from './audio/instruments.js';
+import { ensureAll } from './audio/sampler.js';
+import { soundsOf } from './audio/engine.js';
 import { renderMix } from './audio/engine.js';
 import { encodeWav } from './wav.js';
 import { humToNotes, detectKey, keyName } from './analysis/pitch.js';
@@ -21,8 +23,22 @@ const grid = () => store.ui.snap && store.ui.snap <= 1 ? store.ui.snap : 0.25;
 export const isPlaying = () => !!app.engine?.playing;
 export const currentBeat = () => (isPlaying() ? app.engine.currentBeat() : store.ui.playhead);
 
+// Load the samples a project needs. Shows a progress overlay only if it takes a moment.
+export async function loadSounds() {
+  const ids = soundsOf(store.project);
+  let b = null;
+  const timer = setTimeout(() => (b = busy('Loading instruments…')), 250);
+  try {
+    await ensureAll(app.ctx, ids);
+  } finally {
+    clearTimeout(timer);
+    b?.done();
+  }
+}
+
 export async function play(from = store.ui.playhead) {
   await resumeAudio();
+  await loadSounds();
   app.mixer.sync(store.project);
   store.ui.playStart = from;
   app.engine.play(from);
@@ -80,7 +96,7 @@ export function noteOn(key, vel = 0.85) {
   if (!dest) return;
   if (held.has(key)) noteOff(key);
   const now = ctx.currentTime;
-  const h = track.kind === 'drums' ? playDrum(ctx, dest, key, now, vel) : playNote(ctx, dest, track.instrument, key, now, vel);
+  const h = track.kind === 'drums' ? playDrum(ctx, dest, key, now, vel, kitOf(track)) : playNote(ctx, dest, track.instrument, key, now, vel);
   let rn = null;
   const rec = store.ui.recording;
   if (rec && rec.input === 'keys' && rec.trackId === track.id && isPlaying()) {
@@ -106,7 +122,7 @@ export function preview(track, p, dur = 0.35) {
   const dest = app.mixer.input(track.id);
   if (!dest) return;
   const t = app.ctx.currentTime;
-  if (track.kind === 'drums') playDrum(app.ctx, dest, p, t, 0.85);
+  if (track.kind === 'drums') playDrum(app.ctx, dest, p, t, 0.85, kitOf(track));
   else if (track.kind === 'synth') playNote(app.ctx, dest, track.instrument, p, t, 0.8, dur);
 }
 
@@ -443,21 +459,26 @@ export function autoAccompany({ key, style, bass, drums, drumStyle }) {
   const mel = gatherMelody();
   const bpb = p.beatsPerBar;
   const bars = Math.round((mel.end - mel.start) / bpb);
-  const res = accompany(mel.notes, { key, startBeat: mel.start, bars, bpb, style, bass, drums, drumStyle });
+  // dialog style -> [chord pattern, instrument]
+  const [pattern, inst] = {
+    pad: ['pad', 'warmpad'], strings: ['pad', 'slowstrings'], pulse: ['pulse', 'piano'],
+    epiano: ['pulse', 'epiano'], guitar: ['arp', 'nylonguitar'], arp: ['arp', 'pluck'],
+  }[style] || ['pad', 'warmpad'];
+  const res = accompany(mel.notes, { key, startBeat: mel.start, bars, bpb, style: pattern, bass, drums, drumStyle });
   checkpoint();
   // replace earlier generated parts
   p.tracks = p.tracks.filter((t) => !t.auto);
-  const inst = { pad: 'pad', pulse: 'piano', arp: 'pluck' }[style];
   const chordT = makeTrack('synth', { name: '✨ Chords', instrument: inst, color: '#38d9a9', auto: 'chords', volume: 0.65 });
   chordT.clips.push(makeMidiClip(mel.start, res.length, res.length, res.chordNotes, res.chords.join(' – ')));
   p.tracks.push(chordT);
   if (bass) {
-    const bt = makeTrack('synth', { name: '✨ Bass', instrument: 'bass', color: '#ffa94d', auto: 'bass', volume: 0.7 });
+    const bt = makeTrack('synth', { name: '✨ Bass', instrument: 'fingerbass', color: '#ffa94d', auto: 'bass', volume: 0.7 });
     bt.clips.push(makeMidiClip(mel.start, res.length, res.length, res.bassNotes, 'Bass'));
     p.tracks.push(bt);
   }
   if (drums) {
     const dt = makeTrack('drums', { name: '✨ Drums', color: '#4dabf7', auto: 'drums', volume: 0.75 });
+    dt.kit = { 'Hip-hop': 'tr808', Trap: 'tr808', House: 'electronic', Rock: 'power' }[drumStyle] || 'standard';
     dt.clips.push(makeMidiClip(mel.start, res.length, 4, res.drumNotes, drumStyle));
     p.tracks.push(dt);
   }

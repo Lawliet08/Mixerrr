@@ -12,12 +12,17 @@ import { NOTE_NAMES, keyName } from './analysis/pitch.js';
 import { DRUM_PRESETS } from './compose.js';
 import { splitStems } from './tools.js';
 import * as C from './controller.js';
+import { loadIndex, ensureAll } from './audio/sampler.js';
+import { registerSampled } from './audio/instruments.js';
+import { soundsOf } from './audio/engine.js';
 
 const $ = (id) => document.getElementById(id);
 const SETTINGS = ['rawMic', 'latencyMs', 'autoClean', 'countIn', 'metronome'];
 
 async function boot() {
   initAudio();
+  await loadIndex();
+  registerSampled();
   try {
     const s = JSON.parse(localStorage.getItem('mixerrr-settings') || '{}');
     for (const k of SETTINGS) if (k in s) store.ui[k] = s[k];
@@ -39,7 +44,9 @@ async function boot() {
   on('project', () => {
     app.mixer.sync(store.project);
     syncToolbar();
+    preloadSounds();
   });
+  preloadSounds();
   on('transport', syncToolbar);
   on('ui', syncToolbar);
   on('loop', syncToolbar);
@@ -83,6 +90,16 @@ async function openProject(p, announce = true) {
     emit('transport');
     toast(`Opened "${p.name}"`, 'success', 1800);
   }
+}
+
+// Decode the instruments the song uses in the background, so Play starts right away.
+let lastSounds = '';
+function preloadSounds() {
+  const ids = soundsOf(store.project);
+  const key = ids.join(',');
+  if (key === lastSounds) return;
+  lastSounds = key;
+  ensureAll(app.ctx, ids);
 }
 
 let saveTimer = null;

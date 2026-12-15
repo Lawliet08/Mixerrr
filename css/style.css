@@ -397,3 +397,53 @@ dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; ma
 table.keys { border-collapse: collapse; width: 100%; font-size: 12px; display: table; }
 table.keys td { padding: 3px 6px; border-bottom: 1px solid var(--line); }
 table.keys td:first-child { font-family: ui-monospace, monospace; color: #c9bfff; width: 40%; }
+
+/* ---------- touch ---------- */
+.clip, .ruler, .roll, .seq-cells, .kb-keys, .pads, .wk, .bk, .pad { touch-action: none; }
+.compact-only { display: none; }
+.topbar, .quickbar { flex: none; }
+
+/* ---------- compact layout for phones in landscape ---------- */
+@media (max-height: 520px) {
+  :root { --header-w: 168px; --row-h: 64px; --ruler-h: 26px; font-size: 12px; }
+  button { padding: 4px 8px; }
+  .topbar { flex-wrap: nowrap; overflow-x: auto; padding: 4px 8px; gap: 6px; scrollbar-width: none; }
+  .topbar::-webkit-scrollbar, .quickbar::-webkit-scrollbar { display: none; }
+  .brand { font-size: 0; margin: 0; }
+  .group { flex: none; padding-right: 6px; }
+  .group.right { margin-left: auto; position: sticky; right: -8px; background: var(--panel); padding: 0 8px; box-shadow: -10px 0 12px var(--panel); z-index: 2; }
+  .brand, #btn-tap, .field .lbl { display: none; }
+  .field { white-space: nowrap; }
+  #input-src { max-width: 150px; }
+  .lcd { min-width: 78px; padding: 1px 6px; }
+  #time-bars { font-size: 13px; }
+  .menu { position: fixed; right: 8px; top: 44px; }
+  .quickbar { overflow-x: auto; padding: 4px 8px; gap: 6px; scrollbar-width: none; }
+  .quickbar > * { flex: none; }
+  .qlabel { display: none; }
+  .qbtn { padding: 4px 10px; }
+  .compact-only { display: inline-block; }
+  .corner button { font-size: 10px; padding: 2px 4px; }
+  .th { padding: 3px 6px 3px 9px; gap: 2px; }
+  .th-name { font-size: 12px; }
+  .th-mid select { font-size: 11px; padding: 1px 2px; }
+  .th-bot label { font-size: 0; }
+  .th-bot input { height: 12px; }
+  .lane-hint { font-size: 11px; }
+  .arrange { min-height: 80px; }
+  .editor { height: 158px; }
+  .ed-side { padding: 6px; gap: 6px; }
+  .ed-actions button, .ed-props button { font-size: 11px; padding: 3px 4px; }
+  .ed-hint { display: none; }
+  .ed-empty { padding: 8px 12px; line-height: 1.5; }
+  .ed-empty .steps { grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 6px; }
+  .seq { padding: 4px 6px; gap: 2px; }
+  .seq-name { width: 70px; font-size: 10px; }
+  .seq-cells i { height: 13px; }
+  .keyboard { display: none; height: 158px; }
+  body.panel-keys .keyboard { display: flex; }
+  body.panel-keys .editor { display: none; }
+  .kb-side { width: 120px; font-size: 11px; }
+  #toast { bottom: 40px; }
+  dialog { min-width: 0; max-height: 92vh; padding: 14px 18px; }
+}

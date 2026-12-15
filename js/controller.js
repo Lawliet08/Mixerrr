@@ -531,9 +531,27 @@ export async function exportMix(range = 'song') {
   toast('Rendering your mix…', 'info', 2000);
   try {
     const buf = await renderMix(p, (id) => store.buffers.get(id), from, to);
+    const blob = encodeWav(buf);
+    const name = `${(p.name || 'mixerrr').replace(/[^\w -]/g, '') || 'mixerrr'}.wav`;
+    if (window.MixerrrAndroid) {
+      // Android app: WebView can't download blobs, so hand the bytes to the native side in chunks.
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const bridge = window.MixerrrAndroid;
+      bridge.beginFile(name);
+      const CHUNK = 3 * 262144; // multiple of 3 so base64 pieces concatenate cleanly
+      for (let i = 0; i < bytes.length; i += CHUNK) {
+        const part = bytes.subarray(i, i + CHUNK);
+        let bin = '';
+        for (let j = 0; j < part.length; j += 0x8000) bin += String.fromCharCode.apply(null, part.subarray(j, j + 0x8000));
+        bridge.appendChunk(btoa(bin));
+      }
+      const where = bridge.endFile();
+      toast(where ? `Saved ${buf.duration.toFixed(1)} s mix to ${where}` : 'Could not save the file', where ? 'success' : 'error', 6000);
+      return;
+    }
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(encodeWav(buf));
-    a.download = `${(p.name || 'mixerrr').replace(/[^\w -]/g, '')}.wav`;
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
     document.body.append(a);
     a.click();
     a.remove();

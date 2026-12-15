@@ -121,6 +121,14 @@ export class PianoRoll {
     const p = this.hi - 1 - Math.floor(y / this.rowH);
     if (x < this.kw) {
       C.preview(track, p);
+      const y0 = e.clientY, top0 = this.sc.scrollTop;
+      const mv = (ev) => (this.sc.scrollTop = top0 - (ev.clientY - y0));
+      const up = () => {
+        window.removeEventListener('pointermove', mv);
+        window.removeEventListener('pointerup', up);
+      };
+      window.addEventListener('pointermove', mv);
+      window.addEventListener('pointerup', up);
       return;
     }
     e.preventDefault();

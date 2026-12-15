@@ -73,11 +73,15 @@ function down(e) {
   e.preventDefault();
   const key = +k.dataset.k;
   C.noteOn(key);
-  const up = () => {
+  const id = e.pointerId;
+  const up = (ev) => {
+    if (ev.pointerId !== id) return;
     window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointercancel', up);
     C.noteOff(key);
   };
   window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
 }
 
 export function shiftOctave(d) {

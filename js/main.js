@@ -46,11 +46,23 @@ async function boot() {
   on('loop', syncToolbar);
   on('dirty', scheduleSave);
   requestAnimationFrame(tick);
+  // Compact (phone) layout shows one bottom panel at a time: editor or keyboard.
+  const setPanel = (keys) => {
+    document.body.classList.toggle('panel-keys', keys);
+    $('q-panel').textContent = keys ? '✎ Editor' : '🎹 Keys';
+  };
+  $('q-panel').onclick = () => setPanel(!document.body.classList.contains('panel-keys'));
+  on('select', () => store.ui.selectedClipId && setPanel(false));
+  if (window.MixerrrAndroid) {
+    document.body.classList.add('is-app');
+    // the app is going to the background: stop playing / recording
+    document.addEventListener('visibilitychange', () => document.hidden && (C.isPlaying() || store.ui.recording) && C.pause());
+  }
   // browsers only allow audio after a user gesture
   window.addEventListener('pointerdown', () => resumeAudio(), { once: true, capture: true });
   if (!localStorage.getItem('mixerrr-seen-help')) {
     localStorage.setItem('mixerrr-seen-help', '1');
-    setTimeout(() => toast('👋 Welcome! Try 🎤 Hum a melody, or press Space to hear the starter beat.', 'info', 7000), 400);
+    setTimeout(() => toast(`👋 Welcome! Try 🎤 Hum a melody, or ${window.MixerrrAndroid ? 'tap ▶' : 'press Space'} to hear the starter beat.`, 'info', 7000), 400);
   }
 }
 

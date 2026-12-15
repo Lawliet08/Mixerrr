@@ -29,13 +29,13 @@
     </div>
 
     <div class="group">
-      <label class="field" title="What the record button captures on instrument and drum tracks">Record from
+      <label class="field" title="What the record button captures on instrument and drum tracks"><span class="lbl">Record from</span>
         <select id="input-src">
           <option value="mic">🎤 Mic: hum / sing / beatbox</option>
           <option value="keys">🎹 Keyboard / MIDI</option>
         </select>
       </label>
-      <label class="field" title="Grid that clips and notes snap to (hold Shift to drag freely)">Snap
+      <label class="field" title="Grid that clips and notes snap to (hold Shift to drag freely)"><span class="lbl">Snap</span>
         <select id="snap">
           <option value="4">1 bar</option>
           <option value="1">1 beat</option>
@@ -74,6 +74,7 @@
     <button id="q-sing" class="qbtn" title="Record your voice or a real instrument as audio">🎙 Record voice</button>
     <button id="q-match" class="qbtn accent" title="Add chords, bass and drums that fit your melody, in the same key and tempo">✨ Add matching instruments</button>
     <span class="spacer"></span>
+    <button id="q-panel" class="qbtn compact-only" title="Switch the bottom panel between the clip editor and the keyboard">🎹 Keys</button>
     <span class="keychip" id="key-chip" title="Musical key detected from your melodies">Key: —</span>
   </section>
 

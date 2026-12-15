@@ -10,7 +10,7 @@ import { el, esc, setupCanvas } from './dom.js';
 import * as C from '../controller.js';
 
 export const HEADER_W = 236;
-const ROW_H = 88;
+const rowH = () => parseInt(getComputedStyle(document.documentElement).getPropertyValue('--row-h')) || 88;
 const RULER_H = 30;
 
 const scroller = document.getElementById('arrange');
@@ -122,7 +122,7 @@ function drawClip(d, t, c) {
   const p = store.project;
   const P = ppb();
   const w = Math.min(16000, Math.max(1, Math.round(c.length * P)));
-  const h = ROW_H - 12;
+  const h = rowH() - 12;
   const g = setupCanvas(d.querySelector('canvas'), w, h);
   const L = contentLen(c, p.bpm);
   if (!(L > 0)) return;

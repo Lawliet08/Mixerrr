@@ -46,6 +46,24 @@ from disk won't record. Any static host works too, for example GitHub Pages.
 
 Use **headphones** when recording over a beat. On speakers, the beat leaks into the mic.
 
+## Android app
+
+The `android/` folder wraps Mixerrr in a native Android app (Android 8.0+). It runs the same
+web code in a WebView, with a phone-friendly landscape layout and touch support. It also
+handles the microphone permission, picks audio files to import, and saves exported WAVs to
+`Downloads/Mixerrr`.
+
+To build the APK you need JDK 17+ and the Android SDK (platform 35):
+
+```bash
+cd android
+./gradlew assembleRelease
+```
+
+The APK lands in `android/app/build/outputs/apk/release/app-release.apk`. It is signed with
+a debug key so you can sideload it: copy it to your phone, open it, and allow
+"Install unknown apps" when Android asks.
+
 ## Shortcuts
 
 | Key | Action |

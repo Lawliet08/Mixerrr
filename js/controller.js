@@ -1,0 +1,546 @@
+// User-facing actions: transport, recording, live playing, clip operations, import/export.
+import { app, resumeAudio, outLatency } from './app.js';
+import {
+  store, emit, checkpoint, changed, change, selection, select, findTrack, findClip, uid,
+  makeTrack, makeMidiClip, makeAudioClip, colorFor, splitClip, cloneClip, contentLen, effBpm, clipNotes, songEnd,
+} from './state.js';
+import { playNote, playDrum, INSTRUMENTS } from './audio/instruments.js';
+import { renderMix } from './audio/engine.js';
+import { encodeWav } from './wav.js';
+import { humToNotes, detectKey, keyName } from './analysis/pitch.js';
+import { detectBpm, beatboxToDrums } from './analysis/rhythm.js';
+import { accompany, presetNotes } from './compose.js';
+import { saveBuffer } from './storage.js';
+import { toast } from './ui/dom.js';
+
+const grid = () => store.ui.snap && store.ui.snap <= 1 ? store.ui.snap : 0.25;
+
+// ---------------- transport ----------------
+
+export const isPlaying = () => !!app.engine?.playing;
+export const currentBeat = () => (isPlaying() ? app.engine.currentBeat() : store.ui.playhead);
+
+export async function play(from = store.ui.playhead) {
+  await resumeAudio();
+  app.mixer.sync(store.project);
+  store.ui.playStart = from;
+  app.engine.play(from);
+  emit('transport');
+}
+
+export function pause() {
+  if (store.ui.recording) return stopRecording();
+  if (!isPlaying()) return;
+  store.ui.playhead = Math.max(0, app.engine.currentBeat());
+  app.engine.stop();
+  emit('transport');
+}
+
+export function stop() {
+  if (store.ui.recording) return stopRecording();
+  const was = isPlaying();
+  app.engine.stop();
+  store.ui.playhead = was ? store.ui.playStart ?? 0 : 0;
+  emit('transport');
+}
+
+export const togglePlay = () => (isPlaying() || store.ui.recording ? pause() : play());
+
+export function seek(beat) {
+  store.ui.playhead = Math.max(0, beat);
+  if (isPlaying() && !store.ui.recording) {
+    store.ui.playStart = store.ui.playhead;
+    app.engine.play(store.ui.playhead);
+  }
+  emit('transport');
+}
+
+export function setBpm(v) {
+  v = Math.max(40, Math.min(240, Math.round(v * 10) / 10));
+  if (!v || v === store.project.bpm) return;
+  const b = currentBeat();
+  change((p) => (p.bpm = v));
+  if (isPlaying() && !store.ui.recording) app.engine.play(b);
+}
+
+// ---------------- live playing ----------------
+
+const held = new Map();
+
+export function noteOn(key, vel = 0.85) {
+  const { track } = selection();
+  if (!track || track.kind === 'audio') {
+    toast('Select an instrument or drum track to play it', 'info', 2000);
+    return;
+  }
+  resumeAudio();
+  const ctx = app.ctx;
+  const dest = app.mixer.input(track.id);
+  if (!dest) return;
+  if (held.has(key)) noteOff(key);
+  const now = ctx.currentTime;
+  const h = track.kind === 'drums' ? playDrum(ctx, dest, key, now, vel) : playNote(ctx, dest, track.instrument, key, now, vel);
+  let rn = null;
+  const rec = store.ui.recording;
+  if (rec && rec.input === 'keys' && rec.trackId === track.id && isPlaying()) {
+    rn = { t: app.engine.beatAt(now - outLatency()), d: 0.25, p: key, v: vel };
+    rec.notes.push(rn);
+  }
+  held.set(key, { h, rn, kind: track.kind });
+  emit('keys', { key, on: true });
+}
+
+export function noteOff(key) {
+  const x = held.get(key);
+  if (!x) return;
+  held.delete(key);
+  if (x.kind !== 'drums') x.h.release(app.ctx.currentTime);
+  if (x.rn && isPlaying()) x.rn.d = Math.max(0.05, app.engine.beatAt(app.ctx.currentTime - outLatency()) - x.rn.t);
+  emit('keys', { key, on: false });
+}
+
+export function preview(track, p, dur = 0.35) {
+  if (!track || !app.ctx) return;
+  resumeAudio();
+  const dest = app.mixer.input(track.id);
+  if (!dest) return;
+  const t = app.ctx.currentTime;
+  if (track.kind === 'drums') playDrum(app.ctx, dest, p, t, 0.85);
+  else if (track.kind === 'synth') playNote(app.ctx, dest, track.instrument, p, t, 0.8, dur);
+}
+
+// ---------------- recording ----------------
+
+export async function startRecording() {
+  if (store.ui.recording) return;
+  await resumeAudio();
+  const { track } = selection();
+  if (!track) {
+    toast('Select a track to record into first');
+    return;
+  }
+  const input = track.kind === 'audio' ? 'mic' : store.ui.input;
+  if (input === 'mic') {
+    try {
+      await app.recorder.open(store.ui.rawMic);
+    } catch (err) {
+      console.error(err);
+      toast('Microphone access is blocked. Allow the mic in your browser to record (the page must be on https or localhost).', 'error', 6000);
+      return;
+    }
+  }
+  const p = store.project;
+  const bpb = p.beatsPerBar;
+  if (isPlaying()) app.engine.stop();
+  const startBeat = Math.floor(store.ui.playhead / bpb + 1e-6) * bpb;
+  const countIn = store.ui.countIn ? bpb : 0;
+  store.ui.recording = { trackId: track.id, kind: track.kind, input, startBeat, notes: [] };
+  app.mixer.sync(p);
+  store.ui.playStart = startBeat;
+  app.engine.play(startBeat, { countIn, noLoop: true });
+  if (input === 'mic') app.recorder.start();
+  emit('transport');
+  const what = input === 'keys' ? 'Play your keys' : track.kind === 'synth' ? 'Hum or sing your melody' : track.kind === 'drums' ? 'Beatbox: "boom" = kick, "psh/k" = snare, "ts" = hi-hat' : 'Recording';
+  toast(`${countIn ? 'Count-in… then ' : ''}${what}. Press Space to stop.`, 'info', 4500);
+}
+
+export async function stopRecording() {
+  const rec = store.ui.recording;
+  if (!rec) return;
+  const eng = app.engine;
+  let endBeat = eng.currentBeat();
+  // Stopping just after a bar line? Trim to the bar so the take loops cleanly.
+  {
+    const bpb = store.project.beatsPerBar;
+    const rel = endBeat - rec.startBeat;
+    const bar = Math.round(rel / bpb) * bpb;
+    if (bar > 0 && rel > bar && rel - bar < 0.75) endBeat = rec.startBeat + bar;
+  }
+  const tStart = eng.timeOfBeat(rec.startBeat);
+  eng.stop();
+  store.ui.recording = null;
+  store.ui.playhead = rec.startBeat;
+  emit('transport');
+
+  const p = store.project;
+  const bpb = p.beatsPerBar;
+  const spb = 60 / p.bpm;
+  const track = findTrack(rec.trackId);
+  const data = rec.input === 'mic' ? await app.recorder.stop() : null;
+  if (!track) return;
+  if (endBeat <= rec.startBeat + 0.25) {
+    toast('Recording cancelled (stopped during the count-in)');
+    return;
+  }
+  const length = Math.max(bpb, Math.ceil((endBeat - rec.startBeat) / bpb - 0.05) * bpb);
+
+  if (rec.input === 'keys') {
+    const g = grid();
+    const notes = rec.notes
+      .filter((n) => n.t >= rec.startBeat - g / 2 && n.t < endBeat)
+      .map((n) => {
+        const t = Math.max(0, Math.round((n.t - rec.startBeat) / g) * g);
+        return { t, d: Math.max(g, Math.round(n.d / g) * g), p: n.p, v: n.v };
+      })
+      .filter((n) => n.t < length);
+    if (!notes.length) {
+      toast('No notes were played');
+      return;
+    }
+    addClip(track, makeMidiClip(rec.startBeat, length, length, notes, track.kind === 'drums' ? 'Drum take' : 'Keys take'));
+    toast(`Recorded ${notes.length} notes`, 'success');
+    return;
+  }
+
+  // microphone: cut the take so sample 0 = the downbeat we started on
+  const sr = data.sampleRate;
+  const lat = outLatency() + (store.ui.latencyMs || 0) / 1000;
+  const want = Math.round((endBeat - rec.startBeat) * spb * sr);
+  const offset = Math.round((tStart + lat - data.startTime) * sr);
+  const samples = new Float32Array(Math.max(0, want));
+  for (let i = 0; i < samples.length; i++) {
+    const j = i + offset;
+    if (j >= 0 && j < data.data.length) samples[i] = data.data[j];
+  }
+  if (samples.length < sr * 0.3) {
+    toast('Recording too short');
+    return;
+  }
+  let peak = 0;
+  for (const v of samples) peak = Math.max(peak, Math.abs(v));
+  if (peak < 0.003) {
+    toast("Didn't hear anything from the mic. Check that the right microphone is selected and not muted.", 'error', 6000);
+    return;
+  }
+  const buf = app.ctx.createBuffer(1, samples.length, sr);
+  buf.copyToChannel(samples, 0);
+  const bufferId = uid('b');
+  store.buffers.set(bufferId, buf);
+  saveBuffer(bufferId, buf);
+
+  if (track.kind === 'audio') {
+    const c = makeAudioClip(rec.startBeat, bufferId, buf.duration, p.bpm, p.bpm, 'Take');
+    c.gain = Math.min(4, Math.max(1, 0.7 / peak));
+    addClip(track, c);
+    toast('Recorded! Drag the right edge of the clip to loop it.', 'success');
+  } else if (track.kind === 'synth') {
+    const res = humToNotes(samples, sr, { secPerBeat: spb, grid: grid(), snapKey: true, range: INSTRUMENTS[track.instrument]?.range });
+    const notes = res.notes.filter((n) => n.t < length);
+    if (!notes.length) {
+      toast("Couldn't pick out a melody. Try humming louder, closer to the mic, with clear separate notes.", 'error', 6000);
+      return;
+    }
+    const c = makeMidiClip(rec.startBeat, length, length, notes, 'Hummed melody');
+    c.source = { bufferId, bpm: p.bpm };
+    addClip(track, c);
+    toast(`🎵 Turned your humming into ${notes.length} notes${res.key ? ' in ' + res.key.name : ''}`, 'success', 5000);
+  } else if (track.kind === 'drums') {
+    const notes = beatboxToDrums(samples, sr, { secPerBeat: spb, grid: grid() }).filter((n) => n.t < length);
+    if (!notes.length) {
+      toast("Couldn't hear any beats. Try short, punchy sounds: boom, tss, psh.", 'error', 6000);
+      return;
+    }
+    addClip(track, makeMidiClip(rec.startBeat, length, length, notes, 'Beatbox'));
+    toast(`🥁 Turned your beatbox into ${notes.length} drum hits`, 'success', 5000);
+  }
+}
+
+export const toggleRecord = () => (store.ui.recording ? stopRecording() : startRecording());
+
+function addClip(track, clip) {
+  checkpoint();
+  track.clips.push(clip);
+  store.ui.selectedTrackId = track.id;
+  store.ui.selectedClipId = clip.id;
+  changed();
+  emit('select');
+}
+
+// Quick actions: pick (or create) a fitting track, then record.
+export function quickRecord(kind) {
+  const p = store.project;
+  let { track } = selection();
+  if (!track || track.kind !== kind) {
+    track = p.tracks.find((t) => t.kind === kind && !t.auto && t.clips.length === 0) || null;
+    if (!track) {
+      checkpoint();
+      track = makeTrack(kind, {
+        name: kind === 'synth' ? 'Hummed melody' : kind === 'drums' ? 'Beatbox drums' : 'Voice',
+        color: colorFor(p),
+      });
+      p.tracks.push(track);
+      changed();
+    }
+  }
+  select(track.id, null);
+  if (kind !== 'audio') {
+    store.ui.input = 'mic';
+    emit('ui');
+  }
+  // start after the last clip on this track so we don't record over it
+  const end = track.clips.reduce((m, c) => Math.max(m, c.start + c.length), 0);
+  if (end > store.ui.playhead) store.ui.playhead = end;
+  return startRecording();
+}
+
+// ---------------- clip operations ----------------
+
+export function addTrack(kind) {
+  change((p) => {
+    const names = { synth: 'Instrument', drums: 'Drums', audio: 'Audio' };
+    const t = makeTrack(kind, { name: `${names[kind]} ${p.tracks.filter((x) => x.kind === kind).length + 1}`, color: colorFor(p) });
+    if (kind === 'drums') t.clips.push(makeMidiClip(Math.floor(store.ui.playhead / p.beatsPerBar) * p.beatsPerBar, 4, 4, presetNotes('Pop', 4), 'Beat'));
+    p.tracks.push(t);
+    store.ui.selectedTrackId = t.id;
+    store.ui.selectedClipId = t.clips[0]?.id || null;
+  });
+  emit('select');
+}
+
+export function splitSelectedAt(beat = currentBeat()) {
+  const { track, clip } = selection();
+  if (!track) return;
+  const target = clip && beat > clip.start && beat < clip.start + clip.length ? clip : track.clips.find((c) => beat > c.start && beat < c.start + c.length);
+  if (!target || !splitAt(track, target, beat)) toast('Put the playhead over a clip to split it');
+}
+
+export function splitAt(track, clip, beat) {
+  const parts = splitClip(clip, beat - clip.start);
+  if (!parts) return false;
+  checkpoint();
+  const i = track.clips.indexOf(clip);
+  track.clips.splice(i, 1, ...parts);
+  store.ui.selectedClipId = parts[1].id;
+  store.ui.selectedTrackId = track.id;
+  changed();
+  emit('select');
+  return true;
+}
+
+export function duplicateSelected() {
+  const { track, clip } = selection();
+  if (!clip) return;
+  const c = cloneClip(clip);
+  c.start = clip.start + clip.length;
+  addClip(track, c);
+}
+
+export function repeatSelected() {
+  const { clip } = selection();
+  if (clip) change(() => (clip.length *= 2));
+}
+
+export function deleteSelected() {
+  const { track, clip } = selection();
+  if (!clip) return;
+  change(() => track.clips.splice(track.clips.indexOf(clip), 1));
+  select(track.id, null);
+}
+
+export function loopSelected() {
+  const { clip } = selection();
+  if (clip) change((p) => (p.loop = { on: true, start: clip.start, end: clip.start + clip.length }));
+}
+
+// ---------------- analysis on existing clips ----------------
+
+export function convertAudioClip(clipId, mode, instrument = 'piano') {
+  const found = findClip(clipId);
+  if (!found) return;
+  const { track, clip } = found;
+  const buf = store.buffers.get(clip.bufferId);
+  if (!buf) return;
+  const p = store.project;
+  const spc = 60 / effBpm(clip, p.bpm);
+  const L = contentLen(clip, p.bpm);
+  const x = buf.getChannelData(0);
+  let notes, msg;
+  if (mode === 'drums') {
+    notes = beatboxToDrums(x, buf.sampleRate, { secPerBeat: spc, grid: grid() });
+    msg = `🥁 Found ${notes.length} drum hits`;
+  } else {
+    const res = humToNotes(x, buf.sampleRate, { secPerBeat: spc, grid: grid(), range: INSTRUMENTS[instrument]?.range });
+    notes = res.notes;
+    msg = `🎵 Found ${notes.length} notes${res.key ? ' in ' + res.key.name : ''}`;
+  }
+  notes = notes.filter((n) => n.t < L);
+  if (!notes.length) {
+    toast(mode === 'drums' ? "Couldn't find any beats in this clip" : "Couldn't find a melody in this clip", 'error');
+    return;
+  }
+  checkpoint();
+  const kind = mode === 'drums' ? 'drums' : 'synth';
+  const t = makeTrack(kind, { name: `${track.name} → ${mode === 'drums' ? 'Drums' : INSTRUMENTS[instrument].name}`, instrument, color: colorFor(p) });
+  const c = makeMidiClip(clip.start, clip.length, L, notes, clip.name || 'Converted');
+  c.offset = clip.offset || 0;
+  t.clips.push(c);
+  p.tracks.splice(p.tracks.indexOf(track) + 1, 0, t);
+  store.ui.selectedTrackId = t.id;
+  store.ui.selectedClipId = c.id;
+  changed();
+  emit('select');
+  toast(`${msg}. Mute the original (M) to hear only the new part.`, 'success', 5000);
+}
+
+export function redetectHum(clipId) {
+  const found = findClip(clipId);
+  const src = found?.clip.source;
+  const buf = src && store.buffers.get(src.bufferId);
+  if (!buf) return toast('The original recording is no longer available', 'error');
+  const res = humToNotes(buf.getChannelData(0), buf.sampleRate, { secPerBeat: 60 / src.bpm, grid: grid(), range: INSTRUMENTS[found.track.instrument]?.range });
+  change(() => (found.clip.notes = res.notes.filter((n) => n.t < found.clip.loopLen)));
+  toast(`Re-detected ${res.notes.length} notes (grid ${grid()} beat)`, 'success');
+}
+
+export function detectClipBpm(clipId) {
+  const found = findClip(clipId);
+  const buf = found && store.buffers.get(found.clip.bufferId);
+  if (!buf) return;
+  const bpm = detectBpm(buf.getChannelData(0), buf.sampleRate);
+  if (!bpm) return toast("Couldn't find a steady beat in this clip", 'error');
+  const p = store.project;
+  let b = bpm;
+  while (b < p.bpm / 1.41) b *= 2;
+  while (b > p.bpm * 1.41) b /= 2;
+  setClipTempo(found.clip, Math.round(b * 10) / 10, true);
+  toast(`Detected ~${Math.round(b)} BPM. The clip now follows the project tempo (${p.bpm} BPM).`, 'success');
+}
+
+export function setClipTempo(clip, srcBpm, stretch) {
+  const p = store.project;
+  const oldL = contentLen(clip, p.bpm);
+  change(() => {
+    clip.srcBpm = srcBpm;
+    clip.stretch = stretch;
+    const newL = contentLen(clip, p.bpm);
+    if (Math.abs(clip.length - oldL) < 1e-6) clip.length = newL;
+  });
+}
+
+// ---------------- matching instruments ----------------
+
+export function gatherMelody() {
+  const p = store.project;
+  const { track, clip } = selection();
+  const sources = [];
+  if (clip && track.kind === 'synth') sources.push(clip);
+  else for (const t of p.tracks) if (t.kind === 'synth' && !t.auto) sources.push(...t.clips);
+  const notes = sources.flatMap((c) => clipNotes(c, 0, c.length).map((n) => ({ t: c.start + n.x, d: n.d, p: n.p })));
+  const bpb = p.beatsPerBar;
+  let start, end;
+  if (notes.length) {
+    start = Math.floor(Math.min(...notes.map((n) => n.t)) / bpb) * bpb;
+    end = Math.ceil(Math.max(...notes.map((n) => n.t + n.d)) / bpb - 0.01) * bpb;
+  } else {
+    start = p.loop.on ? p.loop.start : 0;
+    end = p.loop.on ? p.loop.end : 4 * bpb;
+  }
+  start = Math.floor(start / bpb) * bpb;
+  end = Math.max(start + bpb, Math.ceil(end / bpb) * bpb);
+  return { notes, start, end, key: notes.length >= 3 ? detectKey(notes) : null };
+}
+
+export function autoAccompany({ key, style, bass, drums, drumStyle }) {
+  const p = store.project;
+  const mel = gatherMelody();
+  const bpb = p.beatsPerBar;
+  const bars = Math.round((mel.end - mel.start) / bpb);
+  const res = accompany(mel.notes, { key, startBeat: mel.start, bars, bpb, style, bass, drums, drumStyle });
+  checkpoint();
+  // replace earlier generated parts
+  p.tracks = p.tracks.filter((t) => !t.auto);
+  const inst = { pad: 'pad', pulse: 'piano', arp: 'pluck' }[style];
+  const chordT = makeTrack('synth', { name: '✨ Chords', instrument: inst, color: '#38d9a9', auto: 'chords', volume: 0.65 });
+  chordT.clips.push(makeMidiClip(mel.start, res.length, res.length, res.chordNotes, res.chords.join(' – ')));
+  p.tracks.push(chordT);
+  if (bass) {
+    const bt = makeTrack('synth', { name: '✨ Bass', instrument: 'bass', color: '#ffa94d', auto: 'bass', volume: 0.7 });
+    bt.clips.push(makeMidiClip(mel.start, res.length, res.length, res.bassNotes, 'Bass'));
+    p.tracks.push(bt);
+  }
+  if (drums) {
+    const dt = makeTrack('drums', { name: '✨ Drums', color: '#4dabf7', auto: 'drums', volume: 0.75 });
+    dt.clips.push(makeMidiClip(mel.start, res.length, 4, res.drumNotes, drumStyle));
+    p.tracks.push(dt);
+  }
+  p.key = { tonic: key.tonic, mode: key.mode };
+  if (!p.loop.on || p.loop.end <= mel.start || p.loop.start >= mel.end) p.loop = { on: true, start: mel.start, end: mel.end };
+  changed();
+  toast(`✨ Added ${res.chords.join(' – ')} in ${keyName(key)}. Press play!`, 'success', 6000);
+}
+
+// ---------------- import / export ----------------
+
+export async function importFiles(files, trackId = null, at = null) {
+  await resumeAudio();
+  const p = store.project;
+  for (const f of files) {
+    try {
+      const buf = await app.ctx.decodeAudioData(await f.arrayBuffer());
+      const id = uid('b');
+      store.buffers.set(id, buf);
+      saveBuffer(id, buf);
+      const det = detectBpm(buf.getChannelData(0), buf.sampleRate);
+      let srcBpm = p.bpm, stretch = false;
+      if (det) {
+        srcBpm = det;
+        while (srcBpm < p.bpm / 1.41) srcBpm *= 2;
+        while (srcBpm > p.bpm * 1.41) srcBpm /= 2;
+        srcBpm = Math.round(srcBpm * 10) / 10;
+        stretch = Math.abs(srcBpm / p.bpm - 1) < 0.25;
+      }
+      checkpoint();
+      let t = trackId ? findTrack(trackId) : null;
+      if (!t || t.kind !== 'audio') {
+        t = makeTrack('audio', { name: f.name.replace(/\.[^.]+$/, '').slice(0, 28), color: colorFor(p) });
+        p.tracks.push(t);
+      }
+      const start = at ?? Math.floor(store.ui.playhead / p.beatsPerBar) * p.beatsPerBar;
+      const c = makeAudioClip(start, id, buf.duration, srcBpm, p.bpm, f.name.replace(/\.[^.]+$/, ''));
+      c.stretch = stretch;
+      c.length = contentLen(c, p.bpm);
+      t.clips.push(c);
+      store.ui.selectedTrackId = t.id;
+      store.ui.selectedClipId = c.id;
+      changed();
+      emit('select');
+      toast(
+        det
+          ? stretch
+            ? `Loaded "${f.name}". Detected ~${Math.round(srcBpm)} BPM, synced to ${p.bpm} BPM.`
+            : `Loaded "${f.name}" (~${Math.round(srcBpm)} BPM, too far from ${p.bpm} to sync automatically)`
+          : `Loaded "${f.name}"`,
+        'success',
+        5000,
+      );
+    } catch (e) {
+      console.error(e);
+      toast(`Couldn't read "${f.name}" as audio`, 'error');
+    }
+  }
+}
+
+export async function exportMix(range = 'song') {
+  const p = JSON.parse(JSON.stringify(store.project));
+  let from = 0, to = songEnd(p);
+  if (range === 'loop') {
+    from = p.loop.start;
+    to = p.loop.end;
+  }
+  if (to <= from) return toast('Nothing to export yet. Add some clips first.', 'error');
+  toast('Rendering your mix…', 'info', 2000);
+  try {
+    const buf = await renderMix(p, (id) => store.buffers.get(id), from, to);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(encodeWav(buf));
+    a.download = `${(p.name || 'mixerrr').replace(/[^\w -]/g, '')}.wav`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    toast(`Exported ${buf.duration.toFixed(1)} s of audio`, 'success');
+  } catch (e) {
+    console.error(e);
+    toast('Export failed: ' + e.message, 'error');
+  }
+}

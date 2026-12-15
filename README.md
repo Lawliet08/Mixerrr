@@ -1,0 +1,79 @@
+# Mixerrr 🎛️
+
+A music mixer that runs in your browser. Hum a tune, beatbox a beat, play an instrument or
+record your voice, and Mixerrr keeps everything on the same beat and tempo so you can cut,
+loop and mix it.
+
+![Mixerrr](docs/screenshot.png)
+
+## What it does
+
+- **🎤 Hum → instrument.** Hum or sing a melody and it's turned into notes (pitch tracking,
+  auto-tuning, snapped to the beat grid and the detected key). Play it back on any of
+  12 instruments: piano, electric piano, organ, synth bass, sub bass, pluck, lead, pad,
+  strings, bell, flute, brass.
+- **🥁 Beatbox → drums.** "Boom / psh / tss" becomes kick, snare and hi-hat on the drum kit.
+- **🎹 Play instruments.** Use your computer keyboard (`A W S E D F T G Y H U J K…`), the
+  on-screen keys/pads, or a USB/Bluetooth MIDI keyboard. Record what you play, quantized
+  to the grid.
+- **🎙 Record audio.** Voice or a real instrument, with count-in, metronome and latency
+  correction.
+- **✨ Add matching instruments.** Detects your melody's key, picks chords that fit each
+  bar, and writes chords, a bass line and a drum beat in the same key and tempo.
+- **Same beat, same tempo.** One project BPM (type it or tap it). Instrument parts follow
+  it, and audio clips can be synced: imported files get their BPM detected and are
+  varispeeded to match, or you can "Fit to N bars".
+- **Cut & loop.** Drag clips to move them (Alt-drag copies), drag the right edge to loop or
+  extend, drag the left edge to trim, use ✂ to cut, or split at the playhead. The loop region
+  on the ruler repeats a section while you build it.
+- **Edit.** Piano roll for melodies, step sequencer with presets for drums (Pop, Rock,
+  Hip-hop, House, Trap, Reggaeton, Funk, Half-time), and transpose, quantize and fix-to-key.
+- **Mix.** Per-track volume, pan, reverb, mute/solo and level meters, plus a master
+  limiter. Export to WAV.
+- **Undo/redo**, and autosave in the browser (including your recordings).
+
+## Run it
+
+You need [Node.js](https://nodejs.org) 18 or newer. There are no dependencies to install.
+
+```bash
+npm start
+```
+
+Then open <http://localhost:5173> in Chrome, Edge, Firefox or Safari and allow the microphone
+when asked. The mic only works on `localhost` or `https`, so opening `index.html` directly
+from disk won't record. Any static host works too, for example GitHub Pages.
+
+Use **headphones** when recording over a beat. On speakers, the beat leaks into the mic.
+
+## Shortcuts
+
+| Key | Action |
+| --- | --- |
+| Space | Play / pause (stops recording) |
+| R | Record into the selected track |
+| Enter | Back to start |
+| V / C | Move tool / cut tool |
+| Q / M | Loop on/off / metronome on/off |
+| Ctrl+E | Split the selected clip at the playhead |
+| Ctrl+D | Duplicate clip |
+| Delete | Delete clip |
+| Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
+| Z / X | Keyboard octave down / up |
+| Ctrl + scroll | Zoom the timeline |
+
+## How it's built
+
+Plain JavaScript modules and the Web Audio API. There's no framework and no build step.
+
+```
+js/
+  state.js            project model, clip/loop math, undo, events
+  controller.js       transport, recording, clip ops, import/export
+  audio/              synth instruments + drum kit, mixer, scheduler, mic recorder
+  analysis/pitch.js   YIN pitch tracking → notes, key detection
+  analysis/rhythm.js  BPM detection, beatbox onset + timbre classification
+  compose.js          chord picking, bass and drum generation
+  ui/                 timeline, piano roll, step sequencer, keyboard
+tests/                unit tests for the analysis and clip math (npm test)
+```

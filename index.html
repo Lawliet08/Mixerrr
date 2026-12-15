@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mixerrr — hum, play, loop &amp; mix</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%237c5cff'/><path d='M8 22V10m5 12V6m5 16v-9m5 9V9' stroke='white' stroke-width='3' stroke-linecap='round'/></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo"></span>Mixerrr</div>
+
+    <div class="group transport">
+      <button id="btn-home" class="icon" title="Back to start (Enter)">⏮</button>
+      <button id="btn-play" class="icon big" title="Play / pause (Space)">▶</button>
+      <button id="btn-stop" class="icon" title="Stop">⏹</button>
+      <button id="btn-rec" class="icon rec" title="Record into the selected track (R)">⏺</button>
+      <div class="lcd"><div id="time-bars">1.1.1</div><div id="time-secs">0:00.0</div></div>
+      <div class="inmeter" id="in-meter" title="Mic input level"><i></i></div>
+    </div>
+
+    <div class="group">
+      <label class="field" title="Tempo in beats per minute">BPM <input id="bpm" type="number" min="40" max="240" step="1"></label>
+      <button id="btn-tap" title="Tap this button in time to set the tempo">Tap</button>
+      <button id="btn-loop" class="toggle" title="Loop the highlighted region (Q)">⟲ Loop</button>
+      <button id="btn-metro" class="toggle" title="Metronome click (M)">♩ Click</button>
+      <button id="btn-countin" class="toggle" title="Count in one bar before recording">Count-in</button>
+    </div>
+
+    <div class="group">
+      <label class="field" title="What the record button captures on instrument and drum tracks">Record from
+        <select id="input-src">
+          <option value="mic">🎤 Mic: hum / sing / beatbox</option>
+          <option value="keys">🎹 Keyboard / MIDI</option>
+        </select>
+      </label>
+      <label class="field" title="Grid that clips and notes snap to (hold Shift to drag freely)">Snap
+        <select id="snap">
+          <option value="4">1 bar</option>
+          <option value="1">1 beat</option>
+          <option value="0.5">1/8</option>
+          <option value="0.25">1/16</option>
+          <option value="0">Off</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="group">
+      <button id="tool-select" class="toggle" title="Select / move / trim tool (V)">⬚ Move</button>
+      <button id="tool-cut" class="toggle" title="Scissors: click a clip to cut it (C)">✂ Cut</button>
+      <button id="btn-zoom-out" class="icon" title="Zoom out (Ctrl + scroll)">−</button>
+      <button id="btn-zoom-in" class="icon" title="Zoom in (Ctrl + scroll)">+</button>
+    </div>
+
+    <div class="group right">
+      <button id="btn-undo" class="icon" title="Undo (Ctrl+Z)">↶</button>
+      <button id="btn-redo" class="icon" title="Redo (Ctrl+Shift+Z)">↷</button>
+      <button id="btn-export" class="primary" title="Download your mix as a WAV file">⤓ Export</button>
+      <button id="btn-menu" class="icon" title="More">⋯</button>
+      <div id="menu" class="menu" hidden>
+        <button data-menu="import">📂 Import audio file…</button>
+        <button data-menu="new">✚ New project</button>
+        <button data-menu="settings">⚙ Recording settings…</button>
+        <button data-menu="help">❓ Help &amp; shortcuts</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="quickbar">
+    <span class="qlabel">Quick start</span>
+    <button id="q-hum" class="qbtn" title="Record your humming and turn it into notes on an instrument">🎤 Hum a melody</button>
+    <button id="q-beatbox" class="qbtn" title="Beatbox (boom / tss / psh) and turn it into a drum pattern">🥁 Beatbox a beat</button>
+    <button id="q-sing" class="qbtn" title="Record your voice or a real instrument as audio">🎙 Record voice</button>
+    <button id="q-match" class="qbtn accent" title="Add chords, bass and drums that fit your melody, in the same key and tempo">✨ Add matching instruments</button>
+    <span class="spacer"></span>
+    <span class="keychip" id="key-chip" title="Musical key detected from your melodies">Key: —</span>
+  </section>
+
+  <main id="arrange" class="arrange">
+    <div id="arrange-inner"></div>
+  </main>
+
+  <section id="editor" class="editor"></section>
+  <section id="keyboard" class="keyboard"></section>
+
+  <div id="toast"></div>
+  <div id="drop-hint">Drop audio files to add them to your mix</div>
+  <input type="file" id="file-input" accept="audio/*" multiple hidden>
+
+  <dialog id="dlg-match">
+    <form method="dialog">
+      <h2>✨ Add matching instruments</h2>
+      <p class="muted" id="match-info"></p>
+      <label class="row">Key <select id="match-key"></select></label>
+      <label class="row">Chords played as
+        <select id="match-style">
+          <option value="pad">Warm pad (long chords)</option>
+          <option value="pulse">Piano (on every beat)</option>
+          <option value="arp">Pluck arpeggio</option>
+        </select>
+      </label>
+      <label class="row chk"><input type="checkbox" id="match-bass" checked> Bass line</label>
+      <label class="row chk"><input type="checkbox" id="match-drums"> Drum beat
+        <select id="match-drumstyle"></select></label>
+      <menu>
+        <button value="cancel">Cancel</button>
+        <button value="ok" class="primary" id="match-go">Add instruments</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-export">
+    <form method="dialog">
+      <h2>⤓ Export mix</h2>
+      <label class="row chk"><input type="radio" name="exp" value="song" checked> Whole song</label>
+      <label class="row chk"><input type="radio" name="exp" value="loop"> Loop region only</label>
+      <menu>
+        <button value="cancel">Cancel</button>
+        <button value="ok" class="primary">Render WAV</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-settings">
+    <form method="dialog">
+      <h2>⚙ Recording settings</h2>
+      <label class="row chk"><input type="checkbox" id="set-raw"> Raw mic (best with headphones; turns off echo cancellation)</label>
+      <label class="row">Latency correction <input type="number" id="set-latency" step="5" style="width:80px"> ms
+      </label>
+      <p class="muted">If your recordings land a little late, increase this. If they land early, decrease it.</p>
+      <menu><button value="ok" class="primary">Done</button></menu>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-help">
+    <form method="dialog">
+      <h2>How to make music with Mixerrr</h2>
+      <ol class="help">
+        <li><b>Hum a melody:</b> press <i>🎤 Hum a melody</i>, wait for the 4-click count-in, then hum. Press Space to stop and your humming becomes notes on the selected instrument.</li>
+        <li><b>Beatbox:</b> press <i>🥁 Beatbox a beat</i> and go "boom – tss – psh". It becomes kick, hi-hat and snare.</li>
+        <li><b>Play an instrument:</b> pick an instrument track and play with your computer keys (A W S E D F T G Y H U J K) or the on-screen keys. Switch <i>Record from</i> to Keyboard to record what you play.</li>
+        <li><b>Match it:</b> <i>✨ Add matching instruments</i> writes chords, bass and drums in the same key and tempo.</li>
+        <li><b>Cut &amp; loop:</b> drag clips to move them, drag their right edge to repeat (loop) them, drag the left edge to trim. Use ✂ to cut. Drag across the top of the ruler to set the loop region.</li>
+        <li><b>Mix:</b> each track has volume, pan, reverb, mute (M) and solo (S). Then <i>⤓ Export</i>.</li>
+      </ol>
+      <table class="keys">
+        <tr><td>Space</td><td>Play / pause (stops recording)</td></tr>
+        <tr><td>R</td><td>Record</td></tr>
+        <tr><td>Enter</td><td>Back to start</td></tr>
+        <tr><td>V / C</td><td>Move tool / Cut tool</td></tr>
+        <tr><td>Q / M</td><td>Loop on/off / Metronome on/off</td></tr>
+        <tr><td>Ctrl+E</td><td>Split selected clip at playhead</td></tr>
+        <tr><td>Ctrl+D</td><td>Duplicate clip</td></tr>
+        <tr><td>Delete</td><td>Delete clip</td></tr>
+        <tr><td>Ctrl+Z / Ctrl+Shift+Z</td><td>Undo / redo</td></tr>
+        <tr><td>Alt + drag</td><td>Copy a clip</td></tr>
+        <tr><td>Shift + drag</td><td>Move without snapping</td></tr>
+        <tr><td>Z / X</td><td>Keyboard octave down / up</td></tr>
+      </table>
+      <menu><button value="ok" class="primary">Got it</button></menu>
+    </form>
+  </dialog>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -26,7 +26,7 @@ ICONS = {
     'wave': 'hand', 'settings': 'settings', 'note': 'music', 'grid': 'grid-3x3', 'band': 'guitar',
     'zoomin': 'zoom-in', 'zoomout': 'zoom-out', 'share': 'share-2', 'loud': 'volume-2',
     'fade': 'audio-waveform', 'reverse': 'arrow-left-right', 'up': 'arrow-up', 'arrowdown': 'arrow-down',
-    'timer': 'timer', 'check': 'check', 'search': 'search', 'save': 'save',
+    'timer': 'timer', 'check': 'check', 'search': 'search', 'save': 'save', 'palette': 'palette',
     'micoff': 'mic-off', 'alert': 'circle-alert', 'again': 'rotate-cw',
 }
 

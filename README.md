@@ -56,8 +56,8 @@ loop and mix it.
     GarageBand, Ableton or any DAW
 
   Title, artist, BPM and cover art (your own picture, or one drawn from the song title) are
-  written into every audio file. 16-bit exports are dithered, and the same song always
-  exports to the same audio. On Android, **Share** sends the file straight to WhatsApp, Drive,
+  written into every audio file. 16-bit exports are dithered with a fixed pattern, so exporting a
+  song again gives the same sound. On Android, **Share** sends the file straight to WhatsApp, Drive,
   email and other apps.
 - **Import MIDI.** Open a .mid file and each part becomes an editable instrument or drum track.
 - **Projects.** Keep as many songs as you like. Everything autosaves in the browser. **Back up**
@@ -68,6 +68,11 @@ loop and mix it.
   blinks on every beat, smooth sheets and dialogs, and on the Android app a small click you can
   feel when you tap pads, keys, steps and buttons, snap a clip into place or count in (it follows
   the phone's "touch feedback" setting).
+- **Themes.** Nine colour themes in the menu: Midnight, Daylight, Black, Ocean, Forest,
+  Sunset, Neon, Studio and Paper, each shown as a small live preview of the app. **Match my
+  phone** switches between dark and light with the phone. The theme changes with a short fade,
+  is remembered, and is in place before the first frame is drawn, so the app never flashes
+  another colour. A test checks that the text in every theme stays easy to read.
 - **Light on your phone.** Nothing is redrawn while the song is still, and the playhead and the
   beat light run on the graphics chip instead of being redrawn every frame. Instruments load only
   when a track uses them, and the least-used ones are unloaded when memory gets tight. The MP3
@@ -93,7 +98,9 @@ The `android/` folder wraps Mixerrr in a native Android app (Android 8.0+). It r
 web code in a WebView, with a phone-friendly landscape layout and touch support. It also
 handles the microphone permission, picks audio, MIDI and backup files to import, saves exports
 to `Downloads/Mixerrr`, opens the share sheet, encodes M4A with the phone's own AAC encoder,
-and gives touch feedback through the phone's own haptics.
+and gives touch feedback through the phone's own haptics. The status bar, navigation bar and
+launch background take the chosen theme's colours, and **Match my phone** follows Android's
+dark theme setting as it changes.
 
 To build the APK you need JDK 17+ and the Android SDK (platform 35):
 
@@ -150,12 +157,15 @@ js/
   ui/                 timeline, edit / sound / mix / play tabs, piano roll, step sequencer
   ui/icons.js         the icon helper (the icons themselves are an SVG sprite in index.html)
   ui/haptics.js       touch feedback (the Android app's haptics, or vibration in a phone browser)
+  ui/theme.js         the colour themes: switching, remembering, and colours for the canvases
+  ui/themepick.js     the theme picker with its live previews
   export/             WAV, FLAC, MP3, OGG, M4A, MIDI and ZIP writers, song details and cover art
   vendor/             LAME MP3 and Ogg Vorbis encoders (WebAssembly)
+css/style.css         the whole look; each theme is one block of colour variables near the top
 samples/              one MP3 per instrument / kit + index.json (zones, loop points)
 tools/build_samples.py renders samples/ from a SoundFont
 tools/build_icons.py  writes the icon sprite into index.html from Lucide's SVG files
-tests/                unit tests for the analysis and clip math (npm test)
+tests/                unit tests for the analysis, clip math, export and themes (npm test)
 ```
 
 ### Instrument samples

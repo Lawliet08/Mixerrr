@@ -15,7 +15,7 @@ const WELCOME = [
 // The tour: what to point at and what to say. Steps whose target isn't on screen are skipped.
 const TOUR = [
   { at: '#arrange', title: 'This is your song', text: 'Each row is one instrument, called a <b>track</b>. The coloured blocks are the music on it. Time runs from left to right.' },
-  { at: '#btn-play', title: 'Play and pause', text: 'Tap to hear your song. The white line shows where you are. On a computer, the space bar works too.' },
+  { at: '#btn-play', title: 'Play and pause', text: 'Tap to hear your song. The moving line shows where you are. On a computer, the space bar works too.' },
   { at: '.th', title: 'The instrument rows', text: 'The name of each track. <b>M</b> mutes it (makes it silent). <b>S</b> plays only that track, so you can hear it alone.' },
   { at: '.clip', title: 'Music blocks', text: 'Tap a block to change it in the panel below. Drag it to move it. Drag its <b>right edge</b> to make it repeat.' },
   { at: '.tabs', title: 'Change things here', text: '<b>Edit</b>: the block you tapped. <b>Sound</b>: pick the instrument. <b>Mix</b>: make tracks louder or quieter. <b>Play</b>: play notes with your fingers.' },
@@ -40,6 +40,7 @@ const HOWTO = [
   ['Save it to my phone or share it', 'Tap <b>Export</b>. Choose <b>MP3</b> if you\'re not sure: it plays everywhere. On a phone you can also tap <b>Share…</b>.'],
   ['Undo a mistake', `Tap <b>${I('undo')}</b> at the top. Each tap goes one step further back.`],
   ['Find my other songs', `Open the <b>${I('menu')} menu</b> and tap <b>My songs</b>. Your work is saved on this device automatically.`],
+  ['Change the colours', `Open the <b>${I('menu')} menu</b> and tap <b>Theme</b>. Pick the one you like: the app changes straight away. <b>Match my phone</b> goes dark or light with your phone.`],
   ['It doesn\'t hear me humming', `Allow the microphone when asked. Hum louder and closer to the mic, with clear separate notes like "da da da". If it still struggles, open <b>${I('menu')} menu → Microphone settings</b>.`],
 ];
 
@@ -52,7 +53,7 @@ const WORDS = [
   ['Beat', 'The steady pulse you tap your foot to.'],
   ['Bar', 'A group of 4 beats ("1, 2, 3, 4"). Songs are counted in bars.'],
   ['BPM (tempo)', 'Beats per minute: how fast the song goes. 70 is slow, 120 is fast.'],
-  ['Loop', 'A part of the song that repeats over and over. The purple strip at the top marks it.'],
+  ['Loop', 'A part of the song that repeats over and over. The coloured strip at the top marks it.'],
   ['Key', 'The set of notes that sound right together, like "C major". Mixerrr finds it from your humming.'],
   ['Count-in', 'The 4 clicks before recording starts, so you know when to begin.'],
   ['Mute / Solo', 'Mute (M) silences a track. Solo (S) plays only that track.'],

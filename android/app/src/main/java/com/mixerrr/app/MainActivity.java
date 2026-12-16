@@ -6,6 +6,10 @@ import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.ClipData;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
 import android.media.MediaFormat;
@@ -54,6 +58,8 @@ public class MainActivity extends Activity {
     private static final int REQ_STORAGE = 3;
 
     private WebView web;
+    private SharedPreferences prefs;
+    private boolean lightBars;
     private PermissionRequest pendingMic;
     private ValueCallback<Uri[]> pendingFiles;
 
@@ -66,9 +72,16 @@ public class MainActivity extends Activity {
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
                 .build();
 
+        // the colours of the theme chosen last time, so the window matches it before the page loads
+        prefs = getSharedPreferences("mixerrr", MODE_PRIVATE);
+        int bg = prefs.getInt("themeBg", 0xFF0F1016);
+        lightBars = prefs.getBoolean("themeLight", false);
+        getWindow().setBackgroundDrawable(new ColorDrawable(bg));
+
         web = new WebView(this);
-        web.setBackgroundColor(0xFF0F1016);
+        web.setBackgroundColor(bg);
         setContentView(web);
+        applyBarColors(bg);
         hideSystemBars();
 
         WebSettings s = web.getSettings();
@@ -171,12 +184,37 @@ public class MainActivity extends Activity {
             if (c != null) {
                 c.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
                 c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                // dark icons when the bars are swiped in over a light theme
+                int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                c.setSystemBarsAppearance(lightBars ? light : 0, light);
             }
         } else {
-            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
+            int flags = View.SYSTEM_UI_FLAG_FULLSCREEN
                     | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+            if (lightBars) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            getWindow().getDecorView().setSystemUiVisibility(flags);
         }
+    }
+
+    /** The status and navigation bars take the theme's background (before Android 15, which draws apps edge to edge). */
+    @SuppressWarnings("deprecation")
+    private void applyBarColors(int bg) {
+        if (Build.VERSION.SDK_INT < 35) {
+            getWindow().setStatusBarColor(bg);
+            getWindow().setNavigationBarColor(bg);
+        }
+    }
+
+    private static boolean isNight(Configuration c) {
+        return (c.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        // the phone switched between dark and light mode: "Match my phone" follows it
+        if (web != null) web.evaluateJavascript("window.mixerrrSystemTheme && mixerrrSystemTheme(" + isNight(c) + ")", null);
     }
 
     @Override
@@ -245,6 +283,43 @@ public class MainActivity extends Activity {
      * encode AAC with the phone's own encoder for .m4a export.
      */
     private class Bridge {
+        /** Whether the phone is in dark mode, for the "Match my phone" theme. */
+        @JavascriptInterface
+        public boolean systemDark() {
+            return isNight(getResources().getConfiguration());
+        }
+
+        /**
+         * The page switched themes: colour the window and system bars to match, and remember the
+         * colours so the next launch starts in them.
+         */
+        @JavascriptInterface
+        public void themeColors(String bgHex, boolean light) {
+            final int bg;
+            try {
+                bg = Color.parseColor(expandHex(bgHex));
+            } catch (Exception e) {
+                return;
+            }
+            prefs.edit().putInt("themeBg", bg).putBoolean("themeLight", light).apply();
+            runOnUiThread(() -> {
+                lightBars = light;
+                getWindow().setBackgroundDrawable(new ColorDrawable(bg));
+                web.setBackgroundColor(bg);
+                applyBarColors(bg);
+                hideSystemBars();
+            });
+        }
+
+        /** '#rgb' -> '#rrggbb' (Color.parseColor only reads the long form). */
+        private String expandHex(String h) {
+            h = h == null ? "" : h.trim();
+            if (h.length() == 4 && h.charAt(0) == '#') {
+                return "#" + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2) + h.charAt(3) + h.charAt(3);
+            }
+            return h;
+        }
+
         /**
          * A light touch of the phone's vibration motor, the same kind the keyboard uses. It follows
          * the system's touch-feedback setting and needs no permission.

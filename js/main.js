@@ -19,11 +19,15 @@ import { initQuick, openQuick, quickFrame } from './ui/quicksong.js';
 import { initHelp, openWelcome, openHelp, startTour, maybeTour } from './ui/tutorial.js';
 import { icon } from './ui/icons.js';
 import { haptic } from './ui/haptics.js';
+import { initTheme } from './ui/theme.js';
+import { openThemes, initThemePicker } from './ui/themepick.js';
 
 const $ = (id) => document.getElementById(id);
 const SETTINGS = ['rawMic', 'latencyMs', 'autoClean', 'countIn', 'metronome'];
 
 async function boot() {
+  // the chosen colours, before anything is drawn
+  initTheme();
   // the saved panel size, set before anything is drawn (no slide on start)
   document.body.classList.add('boot');
   applyPanel();
@@ -49,6 +53,7 @@ async function boot() {
   initMix();
   initKeyboard();
   wire();
+  initThemePicker();
   syncToolbar();
   on('project', () => {
     app.mixer.sync(store.project);
@@ -346,6 +351,7 @@ function wire() {
     else if (a === 'tour') startTour();
     else if (a === 'welcome') openWelcome();
     else if (a === 'song') openQuick();
+    else if (a === 'theme') openThemes();
   };
   $('dlg-settings').addEventListener('close', () => {
     ui.rawMic = $('set-raw').checked;

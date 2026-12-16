@@ -10,6 +10,7 @@ import { el, esc, setupCanvas, setMeter, Glide } from './dom.js';
 import * as C from '../controller.js';
 import { icon } from './icons.js';
 import { haptic } from './haptics.js';
+import { paint, alpha, lift } from './theme.js';
 
 const cssPx = (name, d) => parseInt(getComputedStyle(document.documentElement).getPropertyValue(name)) || d;
 const rowH = () => cssPx('--row-h', 76);
@@ -29,6 +30,7 @@ export function initTimeline() {
   on('project', render);
   on('clip', redrawClip);
   on('select', updateSelection);
+  on('theme', render);
   on('ui', () => inner.querySelectorAll('.lane').forEach((l) => l.classList.toggle('cut-tool', store.ui.tool === 'cut')));
   inner.addEventListener('pointerdown', onDown);
   inner.addEventListener('dblclick', onDbl);
@@ -142,7 +144,7 @@ function drawClip(d, t, c) {
   if (!(L > 0)) return;
   const o = mod(c.offset || 0, L);
   // loop boundaries
-  g.strokeStyle = 'rgba(255,255,255,0.35)';
+  g.strokeStyle = alpha(paint.ink, 0.35);
   g.setLineDash([3, 3]);
   for (let x = L - o; x < c.length - 1e-6; x += L) {
     if (x < 1e-6) continue;
@@ -162,7 +164,7 @@ function drawClip(d, t, c) {
   if (t.kind === 'audio') {
     const pk = getPeaks(c.bufferId);
     if (!pk) {
-      g.fillStyle = 'rgba(255,255,255,.5)';
+      g.fillStyle = alpha(paint.ink, 0.5);
       g.fillText('audio missing', 6, top + 12);
       return;
     }
@@ -170,12 +172,12 @@ function drawClip(d, t, c) {
     const mid = top + H / 2;
     const span = Math.max(1, Math.ceil(((60 / eb / P) * pk.sr) / pk.per));
     const gain = c.gain ?? 1;
-    // the wave in a light shade of the track's colour, brightest in the middle
+    // the wave in a lighter (or, on light themes, deeper) shade of the track's colour, strongest in the middle
     const fill = g.createLinearGradient(0, top, 0, top + H);
-    fill.addColorStop(0, tint(t.color, 0.55, 0.7));
-    fill.addColorStop(0.5, tint(t.color, 0.85, 0.95));
-    fill.addColorStop(1, tint(t.color, 0.55, 0.7));
-    g.fillStyle = 'rgba(255,255,255,0.14)';
+    fill.addColorStop(0, lift(t.color, 0.55, 0.7));
+    fill.addColorStop(0.5, lift(t.color, 0.85, 0.95));
+    fill.addColorStop(1, lift(t.color, 0.55, 0.7));
+    g.fillStyle = alpha(paint.ink, 0.14);
     g.fillRect(0, Math.round(mid), w, 1);
     g.fillStyle = fill;
     for (let x = 0; x < w; x++) {
@@ -189,8 +191,8 @@ function drawClip(d, t, c) {
     return;
   }
   const notes = clipNotes(c, 0, c.length);
-  // notes as small rounded bars in a light shade of the track's colour; softer notes are fainter
-  g.fillStyle = tint(t.color, 0.8, 1);
+  // notes as small rounded bars in a lighter (or deeper) shade of the track's colour; softer notes are fainter
+  g.fillStyle = lift(t.color, 0.8, 1);
   if (t.kind === 'drums') {
     const rh = H / DRUM_NAMES.length;
     for (const n of notes) {
@@ -214,13 +216,6 @@ function drawClip(d, t, c) {
   g.globalAlpha = 1;
 }
 
-// '#rrggbb' mixed with white (k = how much white), as an rgba() colour
-function tint(hex, k, a) {
-  const n = parseInt(String(hex).slice(1, 7), 16) || 0xffffff;
-  const m = (v) => Math.round(v + (255 - v) * k);
-  return `rgba(${m(n >> 16)}, ${m((n >> 8) & 255)}, ${m(n & 255)}, ${a})`;
-}
-
 function drawRuler(beats) {
   const p = store.project, P = ppb(), bpb = p.beatsPerBar;
   const w = beats * P;
@@ -233,13 +228,13 @@ function drawRuler(beats) {
     const x = Math.round(b * P) + 0.5;
     const isBar = b % bpb === 0;
     if (!isBar && P < 10) continue;
-    g.strokeStyle = isBar ? '#5a607a' : '#33374a';
+    g.strokeStyle = isBar ? paint.gridBar : paint.gridBeat;
     g.beginPath();
     g.moveTo(x, isBar ? 14 : 22);
     g.lineTo(x, RULER_H);
     g.stroke();
     if (isBar && (b / bpb) % step === 0) {
-      g.fillStyle = '#aab0c8';
+      g.fillStyle = paint.label;
       g.fillText(String(b / bpb + 1), x + 4, RULER_H - 2);
     }
   }

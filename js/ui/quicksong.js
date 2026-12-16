@@ -8,6 +8,7 @@ import { keyName } from '../analysis/pitch.js';
 import { esc, setText, setupCanvas } from './dom.js';
 import { icon } from './icons.js';
 import { haptic } from './haptics.js';
+import { paint, alpha } from './theme.js';
 
 const BARS = 4;
 
@@ -219,11 +220,11 @@ const ribbon = {
   grid() {
     const { g, w, h } = this;
     g.clearRect(0, 0, w, h);
-    g.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    g.fillStyle = alpha(paint.ink, paint.light ? 0.1 : 0.08);
     for (let i = 1; i < BARS; i++) g.fillRect(Math.round(this.x(i / BARS)), 5, 1, h - 10);
     const line = g.createLinearGradient(0, 0, w, 0);
-    line.addColorStop(0, '#a993ff');
-    line.addColorStop(1, '#ff5fc8');
+    line.addColorStop(0, paint.accent2);
+    line.addColorStop(1, paint.accent3);
     g.strokeStyle = line;
     g.lineCap = g.lineJoin = 'round';
   },

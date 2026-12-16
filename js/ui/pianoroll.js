@@ -3,6 +3,7 @@ import { store, selection, checkpoint, changed, emit } from '../state.js';
 import { midiName } from '../analysis/pitch.js';
 import { setupCanvas, el, Glide } from './dom.js';
 import * as C from '../controller.js';
+import { paint } from './theme.js';
 
 const BLACK = new Set([1, 3, 6, 8, 10]);
 
@@ -65,14 +66,14 @@ export class PianoRoll {
     for (let p = this.lo; p < this.hi; p++) {
       const y = (this.hi - 1 - p) * rh;
       const black = BLACK.has(p % 12);
-      g.fillStyle = black ? '#181a23' : '#1f2230';
+      g.fillStyle = black ? paint.rollBlack : paint.rollWhite;
       g.fillRect(kw, y, W - kw, rh);
       g.fillStyle = black ? '#26283a' : '#d9dbe6';
       g.fillRect(0, y, kw - 2, rh - 1);
       if (p % 12 === 0) {
-        g.fillStyle = '#7c5cff';
+        g.fillStyle = paint.octave;
         g.fillText(midiName(p), 4, y + rh / 2);
-        g.fillStyle = '#2f3347';
+        g.fillStyle = paint.line2;
         g.fillRect(kw, y + rh - 1, W - kw, 1);
       }
     }
@@ -82,7 +83,7 @@ export class PianoRoll {
       const x = Math.round(kw + b * P) + 0.5;
       const isBar = Math.abs(b / bpb - Math.round(b / bpb)) < 1e-6;
       const isBeat = Math.abs(b - Math.round(b)) < 1e-6;
-      g.strokeStyle = isBar ? '#5a607a' : isBeat ? '#383c52' : '#262939';
+      g.strokeStyle = isBar ? paint.gridBar : isBeat ? paint.gridBeat : paint.gridSub;
       g.beginPath();
       g.moveTo(x, 0);
       g.lineTo(x, H);
@@ -96,7 +97,7 @@ export class PianoRoll {
       g.fillStyle = track.color;
       g.fillRect(x, y + 1, w, rh - 2);
       g.globalAlpha = 1;
-      g.strokeStyle = 'rgba(0,0,0,.5)';
+      g.strokeStyle = paint.light ? 'rgba(0,0,0,.28)' : 'rgba(0,0,0,.5)';
       g.strokeRect(x + 0.5, y + 1.5, w - 1, rh - 3);
     }
     this.ph.style.height = H + 'px';

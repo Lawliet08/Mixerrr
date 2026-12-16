@@ -10,6 +10,7 @@ import { el, esc, setupCanvas, toast } from './dom.js';
 import * as C from '../controller.js';
 import * as T from '../tools.js';
 import { icon } from './icons.js';
+import { paint, alpha, mix } from './theme.js';
 
 const host = document.getElementById('panel-edit');
 let key = null;
@@ -18,6 +19,7 @@ let view = null;
 export function initEditor() {
   on('select', () => render());
   on('project', () => (keyOf() !== key ? render() : refresh()));
+  on('theme', () => view?.draw?.());
   host.addEventListener('click', onClick);
   host.addEventListener('change', onChange);
   host.addEventListener('input', onInput);
@@ -242,21 +244,20 @@ class AudioView {
     // highlight the part of the source the clip starts in
     const o = mod(clip.offset || 0, L) / L;
     const used = Math.min(1, clip.length / L);
-    g.fillStyle = 'rgba(124,92,255,0.12)';
+    g.fillStyle = alpha(paint.accent, 0.12);
     g.fillRect(o * w, 0, Math.min(w - o * w, used * w), h);
     if (o + used > 1) g.fillRect(0, 0, (o + used - 1) * w, h);
     // beat grid
     const beatsPerPx = L / w;
-    g.strokeStyle = '#2c3041';
     for (let b = 0; b <= L; b++) {
       const x = Math.round(b / beatsPerPx) + 0.5;
       g.beginPath();
       g.moveTo(x, 0);
       g.lineTo(x, h);
-      g.strokeStyle = b % p.beatsPerBar === 0 ? '#4a4f68' : '#2a2d3c';
+      g.strokeStyle = b % p.beatsPerBar === 0 ? paint.gridBar : paint.gridBeat;
       g.stroke();
     }
-    g.fillStyle = track.color;
+    g.fillStyle = paint.light ? mix(paint.ink, track.color, 0.22) : track.color;
     const mid = h / 2;
     for (let x = 0; x < w; x++) {
       const i0 = Math.floor((x / w) * total), i1 = Math.max(i0 + 1, Math.floor(((x + 1) / w) * total));
@@ -265,7 +266,7 @@ class AudioView {
       const a = Math.min(1, m * (clip.gain ?? 1)) * (h / 2 - 6);
       g.fillRect(x, mid - a, 1, Math.max(1, a * 2));
     }
-    g.fillStyle = '#aab0c8';
+    g.fillStyle = paint.label;
     g.font = '11px Inter, system-ui, sans-serif';
     g.fillText(`${clip.duration.toFixed(2)} s • ${effBpm(clip, p.bpm)} BPM • ${L.toFixed(2)} beats`, 8, 14);
   }

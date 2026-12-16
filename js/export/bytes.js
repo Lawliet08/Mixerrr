@@ -234,8 +234,9 @@ export class MD5 {
 
 // ---- samples ----
 
-// Float [-1, 1] → signed integers. 16-bit output gets TPDF dither (fixed seed, so the same
-// mix always produces the same file and WAV/FLAC exports are sample-identical).
+// Float [-1, 1] → signed integers. 16-bit output gets TPDF dither with a fixed seed, so the dither
+// adds no randomness of its own: the same rendered mix always gives the same samples. (Two renders
+// of a song can still differ by a step in a few samples: the browser's audio engine isn't bit-exact.)
 export function quantize(x, bits, dither = bits <= 16) {
   const out = new Int32Array(x.length);
   const max = 2 ** (bits - 1) - 1, min = -max - 1, scale = 2 ** (bits - 1);

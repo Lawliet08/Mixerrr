@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#171821">
+  <script>
+    // the saved theme, set before anything is drawn so the app never flashes another (js/ui/theme.js)
+    (function (d) {
+      try {
+        var t = localStorage.getItem('mixerrr.theme'), a = window.MixerrrAndroid;
+        if (t === 'auto') t = (a && a.systemDark ? a.systemDark() : matchMedia('(prefers-color-scheme: dark)').matches) ? 'midnight' : 'daylight';
+        if (t) { d.dataset.theme = t; d.dataset.tone = t === 'daylight' || t === 'paper' ? 'light' : 'dark'; }
+      } catch (e) {}
+    })(document.documentElement);
+  </script>
+  <title>Mixerrr: hum, play, loop &amp; mix</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%237c5cff'/><path d='M9 22V12m5 10V7m5 15v-9m5 9V10' stroke='white' stroke-width='3' stroke-linecap='round'/></svg>">
+  <link rel="preload" href="css/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- icons --><svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0" aria-hidden="true"><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z"/><path d="M3 20V4"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></symbol><symbol id="i-loop" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></symbol><symbol id="i-metronome" viewBox="0 0 24 24"><path d="M12 11.4V9.1"/><path d="m12 17 6.59-6.59"/><path d="m15.05 5.7-.218-.691a3 3 0 0 0-5.663 0L4.418 19.695A1 1 0 0 0 5.37 21h13.253a1 1 0 0 0 .951-1.31L18.45 16.2"/><circle cx="20" cy="9" r="2"/></symbol><symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></symbol><symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13"/></symbol><symbol id="i-export" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5"/><path d="M12 17h.01"/></symbol><symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></symbol><symbol id="i-sound" viewBox="0 0 24 24"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></symbol><symbol id="i-mix" viewBox="0 0 24 24"><path d="M10 8h4"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M17 16h4"/><path d="M19 12V3"/><path d="M19 21v-5"/><path d="M3 14h4"/><path d="M5 10V3"/><path d="M5 21v-7"/></symbol><symbol id="i-keys" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h4"/><path d="M14 8h.01"/><path d="M18 8h.01"/><path d="M2 12h20"/><path d="M6 12v4"/><path d="M10 12v4"/><path d="M14 12v4"/><path d="M18 12v4"/></symbol><symbol id="i-piano" viewBox="0 0 24 24"><path d="M10 13v4"/><path d="M14 13v4"/><path d="M18 13v4"/><path d="M2 13h20"/><path d="M22 11.5A3.5 3.5 0 0 0 18.5 8a3.52 3.52 0 0 1-3.173-2A7 7 0 0 0 2 9v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2z"/><path d="M6 13v4"/></symbol><symbol id="i-drum" viewBox="0 0 24 24"><path d="m2 2 8 8"/><path d="m22 2-8 8"/><ellipse cx="12" cy="9" rx="10" ry="5"/><path d="M7 13.4v7.9"/><path d="M12 14v8"/><path d="M17 13.4v7.9"/><path d="M2 9v8a10 5 0 0 0 20 0V9"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></symbol><symbol id="i-sing" viewBox="0 0 24 24"><path d="m11 7.601-5.994 8.19a1 1 0 0 0 .1 1.298l.817.818a1 1 0 0 0 1.314.087L15.09 12"/><path d="M16.5 21.174C15.5 20.5 14.372 20 13 20c-2.058 0-3.928 2.356-6 2s-2.775-3.369-1.5-4.5"/><circle cx="16" cy="7" r="5"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol><symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol><symbol id="i-double" viewBox="0 0 24 24"><line x1="15" x2="15" y1="12" y2="18"/><line x1="12" x2="18" y1="15" y2="15"/><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol><symbol id="i-magic" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></symbol><symbol id="i-wand" viewBox="0 0 24 24"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol><symbol id="i-backup" viewBox="0 0 24 24"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></symbol><symbol id="i-restore" viewBox="0 0 24 24"><path d="M12 13v8"/><path d="M20 8v11a2 2 0 0 1-2 2h-2"/><path d="M4 8v11a2 2 0 0 0 2 2h2"/><path d="m9 16 3-3 3 3"/><rect x="2" y="3" width="20" height="5" rx="1"/></symbol><symbol id="i-songs" viewBox="0 0 24 24"><path d="M16 5H3"/><path d="M11 12H3"/><path d="M11 19H3"/><path d="M21 16V5"/><circle cx="18" cy="16" r="3"/></symbol><symbol id="i-new" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M9 15h6"/><path d="M12 18v-6"/></symbol><symbol id="i-tour" viewBox="0 0 24 24"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></symbol><symbol id="i-wave" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></symbol><symbol id="i-settings" viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-note" viewBox="0 0 24 24"><path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19"/><circle cx="18" cy="16" r="3"/><circle cx="6" cy="19" r="3"/></symbol><symbol id="i-grid" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></symbol><symbol id="i-band" viewBox="0 0 24 24"><path d="m11.9 12.1 4.514-4.514"/><path d="M20.1 2.3a1 1 0 0 0-1.4 0l-1.114 1.114A2 2 0 0 0 17 4.828v1.344a2 2 0 0 1-.586 1.414A2 2 0 0 1 17.828 7h1.344a2 2 0 0 0 1.414-.586L21.7 5.3a1 1 0 0 0 0-1.4z"/><path d="m6 16 2 2"/><path d="M8.23 9.85A3 3 0 0 1 11 8a5 5 0 0 1 5 5 3 3 0 0 1-1.85 2.77l-.92.38A2 2 0 0 0 12 18a4 4 0 0 1-4 4 6 6 0 0 1-6-6 4 4 0 0 1 4-4 2 2 0 0 0 1.85-1.23z"/></symbol><symbol id="i-zoomin" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="11" x2="11" y1="8" y2="14"/><line x1="8" x2="14" y1="11" y2="11"/></symbol><symbol id="i-zoomout" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="8" x2="14" y1="11" y2="11"/></symbol><symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/></symbol><symbol id="i-loud" viewBox="0 0 24 24"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></symbol><symbol id="i-fade" viewBox="0 0 24 24"><path d="M2 13a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0V4a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0v-4a2 2 0 0 1 2-2"/></symbol><symbol id="i-reverse" viewBox="0 0 24 24"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol><symbol id="i-arrowdown" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></symbol><symbol id="i-timer" viewBox="0 0 24 24"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol><symbol id="i-save" viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></symbol><symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/></symbol><symbol id="i-micoff" viewBox="0 0 24 24"><path d="M12 19v3"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M16.95 16.95A7 7 0 0 1 5 12v-2"/><path d="M18.89 13.23A7 7 0 0 0 19 12v-2"/><path d="m2 2 20 20"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/></symbol><symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></symbol><symbol id="i-again" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol></svg><!-- /icons -->
+  <div id="splash" aria-hidden="true"><div class="sp-logo"><i></i><i></i><i></i><i></i></div><b>Mixerrr</b><small>Hum it. Mix it.</small></div>
+  <header class="topbar">
+    <div class="tb-left">
+      <button id="btn-menu" class="icon ghost" title="Menu" aria-label="Menu"><svg class="i" aria-hidden="true"><use href="#i-menu"/></svg></button>
+      <span class="logo" aria-hidden="true"></span>
+      <input id="project-name" class="project-name" spellcheck="false" title="Rename project">
+    </div>
+
+    <div class="tb-center">
+      <button id="btn-home" class="icon ghost" title="Back to start (Enter)" aria-label="Back to start"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg></button>
+      <button id="btn-play" class="play" title="Play / pause (Space)" aria-label="Play or pause"><svg class="i i-play" aria-hidden="true"><use href="#i-play"/></svg><svg class="i i-pause" aria-hidden="true"><use href="#i-pause"/></svg></button>
+      <button id="btn-rec" class="rec" title="Record into the selected track (R)"><i></i></button>
+      <div class="lcd" title="Bar . beat . step"><i id="beat-light" class="beat-light" aria-hidden="true"></i><b id="time-bars">1.1.1</b><span id="time-secs">0:00.0</span></div>
+      <button id="btn-tempo" class="chip" title="Tempo, metronome and grid"><b id="bpm-label">100</b><span class="bpm-unit"> BPM</span><svg class="i i-sm" aria-hidden="true"><use href="#i-down"/></svg></button>
+      <button id="btn-loop" class="icon toggle" title="Loop the highlighted region (Q)" aria-label="Loop"><svg class="i" aria-hidden="true"><use href="#i-loop"/></svg></button>
+      <button id="btn-metro" class="icon toggle" title="Metronome click (M)" aria-label="Metronome"><svg class="i" aria-hidden="true"><use href="#i-metronome"/></svg></button>
+      <button id="btn-cut" class="icon toggle" title="Scissors: tap a clip to cut it (C)" aria-label="Cut tool"><svg class="i" aria-hidden="true"><use href="#i-cut"/></svg></button>
+      <div class="inmeter" id="in-meter" title="Mic level"><i></i></div>
+    </div>
+
+    <div class="tb-right">
+      <button id="btn-undo" class="icon ghost" title="Undo (Ctrl+Z)" aria-label="Undo"><svg class="i" aria-hidden="true"><use href="#i-undo"/></svg></button>
+      <button id="btn-redo" class="icon ghost" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg class="i" aria-hidden="true"><use href="#i-redo"/></svg></button>
+      <button id="btn-export" class="primary" title="Save your song as WAV, MP3, M4A, FLAC, OGG or MIDI"><svg class="i i-exp" aria-hidden="true"><use href="#i-export"/></svg><span>Export</span></button>
+    </div>
+  </header>
+
+  <main id="arrange" class="arrange">
+    <div id="arrange-inner"></div>
+  </main>
+  <button id="btn-create" class="fab" title="Create something new" aria-label="Create"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>Create</span></button>
+
+  <section id="panel" class="panel">
+    <nav class="tabs">
+      <button data-tab="edit" class="on"><svg class="i" aria-hidden="true"><use href="#i-edit"/></svg><span>Edit</span></button>
+      <button data-tab="track"><svg class="i" aria-hidden="true"><use href="#i-sound"/></svg><span>Sound</span></button>
+      <button data-tab="mix"><svg class="i" aria-hidden="true"><use href="#i-mix"/></svg><span>Mix</span></button>
+      <button data-tab="play"><svg class="i" aria-hidden="true"><use href="#i-keys"/></svg><span>Play</span></button>
+      <span class="spacer"></span>
+      <span class="keychip" id="key-chip" title="Musical key of your song">Key —</span>
+      <button id="btn-help" class="icon ghost help-btn" title="Help and tutorial" aria-label="Help"><svg class="i" aria-hidden="true"><use href="#i-help"/></svg></button>
+      <button id="btn-panel" class="icon ghost" title="Show / hide panel" aria-label="Show or hide the panel"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></button>
+    </nav>
+    <div class="panel-body">
+      <div id="panel-edit" class="pane on"></div>
+      <div id="panel-track" class="pane"></div>
+      <div id="panel-mix" class="pane"></div>
+      <div id="panel-play" class="pane keyboard"></div>
+    </div>
+  </section>
+
+  <!-- side menu -->
+  <aside id="drawer" class="drawer" hidden>
+    <div class="drawer-head"><span class="logo"></span><b>Mixerrr</b></div>
+    <div class="dr-sec">Your songs</div>
+    <button data-menu="song"><i style="--c:#ff5fc8"><svg class="i" aria-hidden="true"><use href="#i-magic"/></svg></i><span><b>Hum a new song</b><small>Hum a tune, get a full band</small></span></button>
+    <button data-menu="projects"><i style="--c:#a993ff"><svg class="i" aria-hidden="true"><use href="#i-songs"/></svg></i><span><b>My songs</b><small>Open or delete saved songs</small></span></button>
+    <button data-menu="new"><i style="--c:#8b90a7"><svg class="i" aria-hidden="true"><use href="#i-new"/></svg></i><span><b>Blank song</b><small>Start from an empty page</small></span></button>
+    <div class="dr-sec">Files</div>
+    <button data-menu="import"><i style="--c:#4dabf7"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg></i><span><b>Add a sound file</b><small>Audio or MIDI from your device</small></span></button>
+    <button data-menu="backup"><i style="--c:#38d9a9"><svg class="i" aria-hidden="true"><use href="#i-backup"/></svg></i><span><b>Back up this song</b><small>One file with everything, to keep safe</small></span></button>
+    <button data-menu="restore"><i style="--c:#38d9a9"><svg class="i" aria-hidden="true"><use href="#i-restore"/></svg></i><span><b>Open a backup</b><small>Bring back a backed-up song</small></span></button>
+    <div class="dr-sec">Settings</div>
+    <button data-menu="theme"><i style="--c:#ff5fc8"><svg class="i" aria-hidden="true"><use href="#i-palette"/></svg></i><span><b>Theme</b><small id="dr-theme">Colours: Midnight</small></span></button>
+    <button data-menu="settings"><i style="--c:#8b90a7"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></i><span><b>Microphone settings</b><small>If recordings sound late or noisy</small></span></button>
+    <div class="dr-sec">Help</div>
+    <button data-menu="tour"><i style="--c:#ffd43b"><svg class="i" aria-hidden="true"><use href="#i-tour"/></svg></i><span><b>Take the tour</b><small>What everything on screen does</small></span></button>
+    <button data-menu="help"><i style="--c:#ffd43b"><svg class="i" aria-hidden="true"><use href="#i-help"/></svg></i><span><b>Help &amp; how-to</b><small>Answers and music words explained</small></span></button>
+    <button data-menu="welcome"><i style="--c:#ffa94d"><svg class="i" aria-hidden="true"><use href="#i-wave"/></svg></i><span><b>Show the welcome again</b><small>The 3-step intro</small></span></button>
+  </aside>
+  <div id="scrim" class="scrim" hidden></div>
+
+  <!-- create sheet -->
+  <dialog id="dlg-create" class="sheet">
+    <form method="dialog">
+      <header><h2>Create</h2><button value="cancel" class="icon ghost" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></header>
+      <div class="cards">
+        <button value="song" class="card hero"><i style="--c:#ff5fc8"><svg class="i" aria-hidden="true"><use href="#i-magic"/></svg></i><b>Hum a song</b><span>Hum any tune. Get a full song with chords, bass and drums in under a minute.</span></button>
+        <button value="hum" class="card"><i style="--c:#a993ff"><svg class="i" aria-hidden="true"><use href="#i-sing"/></svg></i><b>Hum a melody</b><span>Hum or sing. It becomes notes on any instrument.</span></button>
+        <button value="beatbox" class="card"><i style="--c:#4dabf7"><svg class="i" aria-hidden="true"><use href="#i-drum"/></svg></i><b>Beatbox a beat</b><span>Boom, tss, psh. It becomes a drum kit.</span></button>
+        <button value="voice" class="card"><i style="--c:#ff6b6b"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></i><b>Record audio</b><span>Your voice, guitar, anything.</span></button>
+        <button value="play" class="card"><i style="--c:#38d9a9"><svg class="i" aria-hidden="true"><use href="#i-keys"/></svg></i><b>Play an instrument</b><span>Over 100 real instruments on the keys.</span></button>
+        <button value="drums" class="card"><i style="--c:#4dabf7"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg></i><b>Drum machine</b><span>Pick a groove or paint your own.</span></button>
+        <button value="band" class="card"><i style="--c:#ffa94d"><svg class="i" aria-hidden="true"><use href="#i-band"/></svg></i><b>Auto band</b><span>Chords, bass &amp; drums that fit your melody.</span></button>
+        <button value="import" class="card"><i style="--c:#8b90a7"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg></i><b>Import audio</b><span>Loops, samples or songs. Tempo is matched.</span></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- tempo popover -->
+  <dialog id="dlg-tempo" class="pop">
+    <form method="dialog">
+      <div class="row"><label>Tempo</label>
+        <div class="stepper"><button type="button" data-bpm="-1">−</button><input id="bpm" type="number" min="40" max="240"><button type="button" data-bpm="1">+</button></div>
+        <button type="button" id="btn-tap" title="Tap 4 times in time">Tap</button></div>
+      <div class="row"><label>Snap to</label>
+        <select id="snap">
+          <option value="4">Bar</option><option value="1">Beat</option><option value="0.5">1/8</option><option value="0.25">1/16</option><option value="0">Off</option>
+        </select></div>
+      <label class="row switch"><span>Count in before recording</span><input type="checkbox" id="opt-countin"></label>
+      <label class="row switch"><span>Metronome</span><input type="checkbox" id="opt-metro"></label>
+      <menu><button value="ok" class="primary">Done</button></menu>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-match">
+    <form method="dialog">
+      <h2>Auto band</h2>
+      <p class="muted" id="match-info"></p>
+      <label class="row"><span>Chords played on</span><select id="match-style">
+        <option value="pulse">Piano</option><option value="epiano">Electric piano</option><option value="pad">Warm pad</option><option value="strings">Lush strings</option><option value="guitar">Guitar picking</option><option value="rock">Rock guitar</option><option value="synth">Synth</option><option value="arp">Synth arpeggio</option>
+      </select></label>
+      <label class="row switch"><span>Bass line</span><input type="checkbox" id="match-bass" checked></label>
+      <label class="row switch"><span>Drums<small id="match-drums-note"></small></span><input type="checkbox" id="match-drums"></label>
+      <label class="row"><span>Drum style</span><select id="match-drumstyle"></select></label>
+      <label class="row"><span>Key<small>Found from your melody. Change it if it sounds off.</small></span><select id="match-key"></select></label>
+      <menu><button value="cancel">Cancel</button><button value="ok" class="primary" id="match-go">Add the band</button></menu>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-export" class="export">
+    <form method="dialog">
+      <header><h2>Export</h2><button value="cancel" class="icon ghost" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></header>
+      <div class="seg" id="exp-what" role="radiogroup">
+        <button type="button" data-what="song">Whole song</button>
+        <button type="button" data-what="loop">Loop section</button>
+        <button type="button" data-what="stems">Stems</button>
+      </div>
+      <div class="exp-label">Format</div>
+      <div class="fmt-grid" id="exp-formats"></div>
+      <div class="exp-opts" id="exp-opts">
+        <label>Quality <select id="exp-quality"></select></label>
+        <label>Sample rate <select id="exp-rate"></select></label>
+      </div>
+      <details class="exp-details" id="exp-details">
+        <summary><span>Song details</span><small id="exp-details-sum"></small></summary>
+        <div class="exp-meta">
+          <div class="cover-pick">
+            <img id="exp-cover" alt="Cover art">
+            <div class="chips">
+              <button type="button" data-cover="auto">Auto</button>
+              <button type="button" data-cover="pick">Choose picture…</button>
+              <button type="button" data-cover="none">None</button>
+            </div>
+          </div>
+          <div class="exp-fields">
+            <label>Title <input id="exp-title" maxlength="80" autocomplete="off"></label>
+            <label>Artist <input id="exp-artist" maxlength="80" autocomplete="off" placeholder="Your name"></label>
+            <small>Saved into the file, so music players show your title, name and cover.</small>
+          </div>
+        </div>
+      </details>
+      <p class="exp-note" id="exp-note"></p>
+      <menu>
+        <button type="button" id="exp-share" hidden>Share…</button>
+        <button value="ok" class="primary" id="exp-save">Save</button>
+      </menu>
+      <input type="file" id="exp-cover-file" accept="image/*" hidden>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-projects">
+    <form method="dialog">
+      <header><h2>My songs</h2><button value="cancel" class="icon ghost" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></header>
+      <div id="project-list" class="project-list"></div>
+      <menu><button type="button" id="btn-newproj" class="primary"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>Blank song</span></button></menu>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-settings">
+    <form method="dialog">
+      <h2>Microphone settings</h2>
+      <label class="row switch"><span>Raw mic<small>Best with headphones. Turns off echo cancelling.</small></span><input type="checkbox" id="set-raw"></label>
+      <label class="row switch"><span>Clean up voice recordings automatically<small>Removes steady background noise after each take.</small></span><input type="checkbox" id="set-autoclean"></label>
+      <label class="row">Latency correction <span><input type="number" id="set-latency" step="5" style="width:72px"> ms</span></label>
+      <p class="muted">If recordings land late, raise the latency correction. If they land early, lower it.</p>
+      <menu><button value="ok" class="primary">Done</button></menu>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-help">
+    <form method="dialog">
+      <table class="keys">
+        <tr><td>Space</td><td>Play / pause</td></tr>
+        <tr><td>R</td><td>Record</td></tr>
+        <tr><td>Q · M · C</td><td>Loop · metronome · cut tool</td></tr>
+        <tr><td>Ctrl+E / Ctrl+D / Del</td><td>Split / duplicate / delete clip</td></tr>
+        <tr><td>Ctrl+Z / Ctrl+Shift+Z</td><td>Undo / redo</td></tr>
+        <tr><td>A W S E D F…</td><td>Play notes · Z / X octave</td></tr>
+      </table>
+      <p class="credits">Instrument sounds: MuseScore General SoundFont by S. Christian Collins (MIT; parts CC0 / public domain). MP3 and OGG encoding: LAME (LGPL) and libvorbis (BSD) via wasm-media-encoders (MIT). Icons: Lucide (ISC; some from Feather, MIT). Typeface: Inter by Rasmus Andersson (SIL Open Font License 1.1).</p>
+      <menu><button value="ok" class="primary">Got it</button></menu>
+    </form>
+  </dialog>
+
+  <div id="busy" class="busy" hidden><div class="busy-card"><div class="spinner"></div><b id="busy-text">Working…</b><div class="bar"><i id="busy-bar"></i></div></div></div>
+  <div id="toast"></div>
+  <div id="drop-hint">Drop audio files to add them</div>
+  <input type="file" id="file-input" accept="audio/*,.mid,.midi,audio/midi,.mixerrr" multiple hidden>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -15,6 +15,7 @@ import { loadIndex, ensureAll } from './audio/sampler.js';
 import { registerSampled } from './audio/instruments.js';
 import { soundsOf } from './audio/engine.js';
 import { initExport, openExport } from './ui/exportview.js';
+import { initQuick, openQuick, quickFrame } from './ui/quicksong.js';
 
 const $ = (id) => document.getElementById(id);
 const SETTINGS = ['rawMic', 'latencyMs', 'autoClean', 'countIn', 'metronome'];
@@ -61,13 +62,14 @@ async function boot() {
   }
   // browsers only allow audio after a user gesture
   window.addEventListener('pointerdown', () => resumeAudio(), { once: true, capture: true });
+  // first visit: go straight to the guided "Hum a song" flow
   if (!localStorage.getItem('mixerrr-seen-help')) {
     localStorage.setItem('mixerrr-seen-help', '1');
-    setTimeout(() => toast('👋 Welcome! Tap ＋ Create to hum a melody, beatbox, record or play.', 'info', 7000), 400);
+    setTimeout(openQuick, 300);
   }
 }
 
-async function openProject(p, announce = true) {
+async function openProject(p, announce = true, say = announce) {
   if (C.isPlaying() || store.ui.recording) C.stop();
   const bufs = new Map();
   const ids = new Set(p.tracks.flatMap((t) => t.clips.flatMap((c) => [c.bufferId, c.source?.bufferId]).filter(Boolean)));
@@ -88,7 +90,7 @@ async function openProject(p, announce = true) {
     emit('project');
     emit('select');
     emit('transport');
-    toast(`Opened "${p.name}"`, 'success', 1800);
+    if (say) toast(`Opened "${p.name}"`, 'success', 1800);
   }
 }
 
@@ -192,6 +194,7 @@ function wire() {
   // export
   initExport();
   $('btn-export').onclick = () => openExport();
+  initQuick({ newSong, openExport });
   on('open-project', async (p) => {
     await saveNow();
     await openProject(p, true);
@@ -318,6 +321,19 @@ function pickFiles(target = null) {
   fi.click();
 }
 
+// A fresh project for the guided flow: one melody track at the vibe's tempo. Returns the track id.
+async function newSong(vibe) {
+  const fresh = !store.project.id; // the untouched starter project is replaced, not kept
+  if (!fresh) await saveNow();
+  const n = (await listProjects()).length + 1;
+  const p = { version: 1, name: `Hummed song ${n}`, bpm: vibe.bpm, beatsPerBar: 4, bars: 32, loop: { on: true, start: 0, end: 16 }, master: 0.85, tracks: [] };
+  const t = makeTrack('synth', { name: 'Melody', instrument: vibe.melody, color: colorFor(p) });
+  p.tracks.push(t);
+  await openProject(p, true, false);
+  saveNow();
+  return t.id;
+}
+
 async function newProj() {
   await saveNow();
   const p = newProject();
@@ -348,6 +364,7 @@ async function openProjects() {
 // The ＋ Create actions.
 function create(v) {
   const p = store.project;
+  if (v === 'song') return openQuick();
   if (v === 'hum') return C.quickRecord('synth');
   if (v === 'beatbox') return C.quickRecord('drums');
   if (v === 'voice') return C.quickRecord('audio');
@@ -379,6 +396,7 @@ function openMatch() {
   $('match-drumstyle').innerHTML = Object.keys(DRUM_PRESETS).map((k) => `<option>${k}</option>`).join('');
   const hasDrums = p.tracks.some((t) => t.kind === 'drums' && !t.auto && t.clips.length);
   $('match-drums').checked = !hasDrums;
+  $('match-drums-note').textContent = hasDrums ? 'Off because you already have a drum part' : '';
   const bars = Math.round((mel.end - mel.start) / p.beatsPerBar);
   $('match-info').textContent = mel.notes.length
     ? `Found ${mel.notes.length} melody notes over ${bars} bar${bars > 1 ? 's' : ''}${mel.key ? `, sounds like ${keyName(mel.key)}` : ''}. Chords will follow your melody at ${p.bpm} BPM.`
@@ -435,6 +453,7 @@ function tick() {
   timelineFrame(beat, playing);
   editorFrame(beat, playing);
   mixFrame();
+  quickFrame();
   $('time-bars').textContent = fmtTime(beat);
   const secs = Math.max(0, (beat * 60) / store.project.bpm);
   $('time-secs').textContent = `${Math.floor(secs / 60)}:${(secs % 60).toFixed(1).padStart(4, '0')}`;

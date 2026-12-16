@@ -146,7 +146,7 @@ export async function startRecording(opts = {}) {
     } catch (err) {
       console.error(err);
       toast('Microphone access is blocked. Allow the mic in your browser to record (the page must be on https or localhost).', 'error', 6000);
-      return;
+      return false;
     }
   }
   const p = store.project;
@@ -154,19 +154,23 @@ export async function startRecording(opts = {}) {
   if (isPlaying()) app.engine.stop();
   const startBeat = Math.floor(store.ui.playhead / bpb + 1e-6) * bpb;
   const countIn = store.ui.countIn ? bpb : 0;
-  store.ui.recording = { trackId: track.id, kind: track.kind, input, startBeat, notes: [] };
+  store.ui.recording = { trackId: track.id, kind: track.kind, input, startBeat, notes: [], quiet: !!opts.quiet };
   app.mixer.sync(p);
   store.ui.playStart = startBeat;
   app.engine.play(startBeat, { countIn, noLoop: true });
   if (input === 'mic') app.recorder.start();
   emit('transport');
   const what = input === 'keys' ? 'Play your keys' : track.kind === 'synth' ? 'Hum or sing your melody' : track.kind === 'drums' ? 'Beatbox: "boom" = kick, "psh/k" = snare, "ts" = hi-hat' : 'Recording';
-  toast(`${countIn ? 'Count-in… then ' : ''}${what}. Press Space to stop.`, 'info', 4500);
+  if (!opts.quiet) toast(`${countIn ? 'Count-in… then ' : ''}${what}. Press Space to stop.`, 'info', 4500);
+  return { startBeat, countIn };
 }
 
+// Returns { ok, clip, notes } or { ok: false, error } so guided flows can react; toasts unless the take is quiet.
 export async function stopRecording() {
   const rec = store.ui.recording;
-  if (!rec) return;
+  if (!rec) return { ok: false, error: 'not recording' };
+  const say = (msg, kind, ms) => (rec.quiet ? null : toast(msg, kind, ms));
+  const fail = (msg, kind, ms) => (say(msg, kind, ms), { ok: false, error: msg });
   const eng = app.engine;
   let endBeat = eng.currentBeat();
   // Stopping just after a bar line? Trim to the bar so the take loops cleanly.
@@ -187,10 +191,9 @@ export async function stopRecording() {
   const spb = 60 / p.bpm;
   const track = findTrack(rec.trackId);
   const data = rec.input === 'mic' ? await app.recorder.stop() : null;
-  if (!track) return;
+  if (!track) return { ok: false, error: 'track gone' };
   if (endBeat <= rec.startBeat + 0.25) {
-    toast('Recording cancelled (stopped during the count-in)');
-    return;
+    return fail('Recording cancelled (stopped during the count-in)');
   }
   const length = Math.max(bpb, Math.ceil((endBeat - rec.startBeat) / bpb - 0.05) * bpb);
 
@@ -204,12 +207,11 @@ export async function stopRecording() {
       })
       .filter((n) => n.t < length);
     if (!notes.length) {
-      toast('No notes were played');
-      return;
+      return fail('No notes were played');
     }
     addClip(track, makeMidiClip(rec.startBeat, length, length, notes, track.kind === 'drums' ? 'Drum take' : 'Keys take'));
-    toast(`Recorded ${notes.length} notes`, 'success');
-    return;
+    say(`Recorded ${notes.length} notes`, 'success');
+    return { ok: true, notes };
   }
 
   // microphone: cut the take so sample 0 = the downbeat we started on
@@ -223,14 +225,12 @@ export async function stopRecording() {
     if (j >= 0 && j < data.data.length) samples[i] = data.data[j];
   }
   if (samples.length < sr * 0.3) {
-    toast('Recording too short');
-    return;
+    return fail('Recording too short');
   }
   let peak = 0;
   for (const v of samples) peak = Math.max(peak, Math.abs(v));
   if (peak < 0.003) {
-    toast("Didn't hear anything from the mic. Check that the right microphone is selected and not muted.", 'error', 6000);
-    return;
+    return fail("Didn't hear anything from the mic. Check that the right microphone is selected and not muted.", 'error', 6000);
   }
   const buf = app.ctx.createBuffer(1, samples.length, sr);
   buf.copyToChannel(samples, 0);
@@ -242,28 +242,40 @@ export async function stopRecording() {
     const c = makeAudioClip(rec.startBeat, bufferId, buf.duration, p.bpm, p.bpm, 'Take');
     c.gain = Math.min(4, Math.max(1, 0.7 / peak));
     addClip(track, c);
-    toast('Recorded! Drag the right edge of the clip to loop it.', 'success');
+    say('Recorded! Drag the right edge of the clip to loop it.', 'success');
     if (store.ui.autoClean) autoClean(c.id);
+    return { ok: true, clip: c };
   } else if (track.kind === 'synth') {
     const res = humToNotes(samples, sr, { secPerBeat: spb, grid: grid(), snapKey: true, range: INSTRUMENTS[track.instrument]?.range });
     const notes = res.notes.filter((n) => n.t < length);
     if (!notes.length) {
-      toast("Couldn't pick out a melody. Try humming louder, closer to the mic, with clear separate notes.", 'error', 6000);
-      return;
+      return fail("Couldn't pick out a melody. Try humming louder, closer to the mic, with clear separate notes.", 'error', 6000);
     }
     const c = makeMidiClip(rec.startBeat, length, length, notes, 'Hummed melody');
     c.source = { bufferId, bpm: p.bpm };
     addClip(track, c);
-    toast(`🎵 Turned your humming into ${notes.length} notes${res.key ? ' in ' + res.key.name : ''}`, 'success', 5000);
+    say(`🎵 Turned your humming into ${notes.length} notes${res.key ? ' in ' + res.key.name : ''}`, 'success', 5000);
+    return { ok: true, clip: c, notes, key: res.key };
   } else if (track.kind === 'drums') {
     const notes = beatboxToDrums(samples, sr, { secPerBeat: spb, grid: grid() }).filter((n) => n.t < length);
     if (!notes.length) {
-      toast("Couldn't hear any beats. Try short, punchy sounds: boom, tss, psh.", 'error', 6000);
-      return;
+      return fail("Couldn't hear any beats. Try short, punchy sounds: boom, tss, psh.", 'error', 6000);
     }
     addClip(track, makeMidiClip(rec.startBeat, length, length, notes, 'Beatbox'));
-    toast(`🥁 Turned your beatbox into ${notes.length} drum hits`, 'success', 5000);
+    say(`🥁 Turned your beatbox into ${notes.length} drum hits`, 'success', 5000);
+    return { ok: true, notes };
   }
+}
+
+// Throw a take away without keeping anything (used when the guided flow is cancelled).
+export async function cancelRecording() {
+  if (!store.ui.recording) return;
+  app.engine.stop();
+  const rec = store.ui.recording;
+  store.ui.recording = null;
+  store.ui.playhead = rec.startBeat;
+  emit('transport');
+  if (rec.input === 'mic') await app.recorder.stop();
 }
 
 export const toggleRecord = (opts) => (store.ui.recording ? stopRecording() : startRecording(opts));
@@ -457,15 +469,17 @@ export function gatherMelody() {
   return { notes, start, end, key: notes.length >= 3 ? detectKey(notes) : null };
 }
 
-export function autoAccompany({ key, style, bass, drums, drumStyle }) {
+export function autoAccompany({ key, style, bass, drums, drumStyle, bassInst = 'fingerbass', range = null, quiet = false }) {
   const p = store.project;
   const mel = gatherMelody();
+  if (range) Object.assign(mel, range);
   const bpb = p.beatsPerBar;
   const bars = Math.round((mel.end - mel.start) / bpb);
   // dialog style -> [chord pattern, instrument]
   const [pattern, inst] = {
     pad: ['pad', 'warmpad'], strings: ['pad', 'slowstrings'], pulse: ['pulse', 'piano'],
     epiano: ['pulse', 'epiano'], guitar: ['arp', 'nylonguitar'], arp: ['arp', 'pluck'],
+    rock: ['pulse', 'overdrive'], synth: ['pulse', 'polysynth'],
   }[style] || ['pad', 'warmpad'];
   const res = accompany(mel.notes, { key, startBeat: mel.start, bars, bpb, style: pattern, bass, drums, drumStyle });
   checkpoint();
@@ -475,7 +489,7 @@ export function autoAccompany({ key, style, bass, drums, drumStyle }) {
   chordT.clips.push(makeMidiClip(mel.start, res.length, res.length, res.chordNotes, res.chords.join(' – ')));
   p.tracks.push(chordT);
   if (bass) {
-    const bt = makeTrack('synth', { name: '✨ Bass', instrument: 'fingerbass', color: '#ffa94d', auto: 'bass', volume: 0.7 });
+    const bt = makeTrack('synth', { name: '✨ Bass', instrument: bassInst, color: '#ffa94d', auto: 'bass', volume: 0.7 });
     bt.clips.push(makeMidiClip(mel.start, res.length, res.length, res.bassNotes, 'Bass'));
     p.tracks.push(bt);
   }
@@ -488,7 +502,8 @@ export function autoAccompany({ key, style, bass, drums, drumStyle }) {
   p.key = { tonic: key.tonic, mode: key.mode };
   if (!p.loop.on || p.loop.end <= mel.start || p.loop.start >= mel.end) p.loop = { on: true, start: mel.start, end: mel.end };
   changed();
-  toast(`✨ Added ${res.chords.join(' – ')} in ${keyName(key)}. Press play!`, 'success', 6000);
+  if (!quiet) toast(`✨ Added ${res.chords.join(' – ')} in ${keyName(key)}. Press play!`, 'success', 6000);
+  return res;
 }
 
 // ---------------- import / export ----------------

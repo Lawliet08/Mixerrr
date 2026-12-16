@@ -81,10 +81,11 @@ function audioToolsHtml(clip) {
 function emptyHtml(track) {
   const what = track ? `<b>${esc(track.name)}</b> is selected. Tap a clip to edit it, or:` : 'Tap a clip to edit it, or start with:';
   return `<div class="empty"><h3>Let's make something 🎶</h3><p>${what}</p><div class="cards">
+    <button class="card hero" data-create="song"><i>✨</i><b>Hum a song</b><span>Hum a tune, get chords, bass and drums</span></button>
     <button class="card" data-create="hum"><i>🎤</i><b>Hum a melody</b><span>It becomes notes on any instrument</span></button>
     <button class="card" data-create="beatbox"><i>🥁</i><b>Beatbox a beat</b><span>Boom, tss, psh becomes drums</span></button>
     <button class="card" data-create="voice"><i>🎙</i><b>Record audio</b><span>Voice, guitar, anything</span></button>
-    <button class="card accent" data-create="band"><i>✨</i><b>Auto band</b><span>Chords, bass &amp; drums that fit</span></button>
+    <button class="card" data-create="band"><i>🎸</i><b>Auto band</b><span>Chords, bass &amp; drums that fit</span></button>
   </div></div>`;
 }
 

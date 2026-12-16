@@ -21,7 +21,7 @@
       <button id="btn-play" class="play" title="Play / pause (Space)">▶</button>
       <button id="btn-rec" class="rec" title="Record into the selected track (R)"><i></i></button>
       <div class="lcd" title="Bar . beat . step"><b id="time-bars">1.1.1</b><span id="time-secs">0:00.0</span></div>
-      <button id="btn-tempo" class="chip" title="Tempo, metronome and grid"><b id="bpm-label">100</b> BPM ▾</button>
+      <button id="btn-tempo" class="chip" title="Tempo, metronome and grid"><b id="bpm-label">100</b><span class="bpm-unit"> BPM ▾</span></button>
       <button id="btn-loop" class="icon toggle" title="Loop the highlighted region (Q)">⟲</button>
       <button id="btn-metro" class="icon toggle" title="Metronome click (M)">♩</button>
       <button id="btn-cut" class="icon toggle" title="Scissors: tap a clip to cut it (C)">✂</button>
@@ -76,12 +76,13 @@
     <form method="dialog">
       <header><h2>Create</h2><button value="cancel" class="icon ghost">✕</button></header>
       <div class="cards">
+        <button value="song" class="card hero"><i>✨</i><b>Hum a song</b><span>Hum any tune. Get a full song with chords, bass and drums in under a minute.</span></button>
         <button value="hum" class="card"><i>🎤</i><b>Hum a melody</b><span>Hum or sing. It becomes notes on any instrument.</span></button>
         <button value="beatbox" class="card"><i>🥁</i><b>Beatbox a beat</b><span>Boom, tss, psh. It becomes a drum kit.</span></button>
         <button value="voice" class="card"><i>🎙</i><b>Record audio</b><span>Your voice, guitar, anything.</span></button>
-        <button value="play" class="card"><i>🎹</i><b>Play an instrument</b><span>12 instruments on the keyboard.</span></button>
+        <button value="play" class="card"><i>🎹</i><b>Play an instrument</b><span>Over 100 real instruments on the keys.</span></button>
         <button value="drums" class="card"><i>🔲</i><b>Drum machine</b><span>Pick a groove or paint your own.</span></button>
-        <button value="band" class="card accent"><i>✨</i><b>Auto band</b><span>Chords, bass &amp; drums that fit your melody.</span></button>
+        <button value="band" class="card"><i>🎸</i><b>Auto band</b><span>Chords, bass &amp; drums that fit your melody.</span></button>
         <button value="import" class="card"><i>📂</i><b>Import audio</b><span>Loops, samples or songs. Tempo is matched.</span></button>
       </div>
     </form>
@@ -107,13 +108,13 @@
     <form method="dialog">
       <h2>✨ Auto band</h2>
       <p class="muted" id="match-info"></p>
-      <label class="row">Key <select id="match-key"></select></label>
-      <label class="row">Chords <select id="match-style">
-        <option value="pad">Warm pad</option><option value="strings">Lush strings</option><option value="pulse">Piano</option><option value="epiano">Electric piano</option><option value="guitar">Guitar picking</option><option value="arp">Synth arpeggio</option>
+      <label class="row"><span>Chords played on</span><select id="match-style">
+        <option value="pulse">Piano</option><option value="epiano">Electric piano</option><option value="pad">Warm pad</option><option value="strings">Lush strings</option><option value="guitar">Guitar picking</option><option value="rock">Rock guitar</option><option value="synth">Synth</option><option value="arp">Synth arpeggio</option>
       </select></label>
       <label class="row switch"><span>Bass line</span><input type="checkbox" id="match-bass" checked></label>
-      <label class="row switch"><span>Drums</span><input type="checkbox" id="match-drums"></label>
-      <label class="row">Groove <select id="match-drumstyle"></select></label>
+      <label class="row switch"><span>Drums<small id="match-drums-note"></small></span><input type="checkbox" id="match-drums"></label>
+      <label class="row"><span>Drum style</span><select id="match-drumstyle"></select></label>
+      <label class="row"><span>Key<small>Found from your melody. Change it if it sounds off.</small></span><select id="match-key"></select></label>
       <menu><button value="cancel">Cancel</button><button value="ok" class="primary" id="match-go">Add the band</button></menu>
     </form>
   </dialog>

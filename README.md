@@ -8,6 +8,10 @@ loop and mix it.
 
 ## What it does
 
+- **✨ Hum a song.** The first screen: pick a vibe (Pop, Lo-fi, Rock, Hip-hop, House, Ballad),
+  hum four bars after the count-in, and get a looping song with chords, bass and drums that
+  follow your tune. Switch the style or the melody's instrument while it plays, then keep
+  editing or save it.
 - **🎤 Hum → instrument.** Hum or sing a melody and it's turned into notes (pitch tracking,
   auto-tuning, snapped to the beat grid and the detected key). Play it back on any of
   over 100 real sampled instruments: grand, bright and electric pianos, organs, mallets,
@@ -92,7 +96,8 @@ a debug key so you can sideload it: copy it to your phone, open it, and allow
 
 ## Using it
 
-Everything starts from **＋ Create**: hum a melody, beatbox a beat, record audio, play an
+Everything starts from **＋ Create**: hum a whole song (the guided flow that also opens on
+your first visit), hum a melody, beatbox a beat, record audio, play an
 instrument, open the drum machine, add an auto band, or import audio.
 Tap a clip to edit it in the bottom panel. Its tabs are **Edit** (the clip), **Sound**
 (the track's instrument and effects), **Mix** and **Play** (keyboard or drum pads).

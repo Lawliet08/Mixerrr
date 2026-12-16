@@ -70,8 +70,8 @@ export async function processClip(clipId, op, args = [], { quiet = false } = {})
   emit('select');
   if (!quiet) {
     const msg = {
-      denoise: '✨ Background noise reduced',
-      pitchCorrect: `🎯 Tuned ${res.corrected ?? ''} notes${args[0] ? ' to ' + keyName(args[0]) : ''}`,
+      denoise: 'Background noise reduced',
+      pitchCorrect: `Tuned ${res.corrected ?? ''} notes${args[0] ? ' to ' + keyName(args[0]) : ''}`,
       timeStretch: 'Tempo changed, pitch kept',
       pitchShift: `Pitch shifted ${args[0] > 0 ? '+' : ''}${args[0]} semitone${Math.abs(args[0]) === 1 ? '' : 's'}`,
       normalize: 'Volume normalized',

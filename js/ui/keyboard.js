@@ -4,6 +4,7 @@ import { DRUM_NAMES, INSTRUMENTS } from '../audio/instruments.js';
 import { midiName } from '../analysis/pitch.js';
 import { esc, toast } from './dom.js';
 import * as C from '../controller.js';
+import { icon } from './icons.js';
 
 const host = document.getElementById('panel-play');
 const KEYMAP = { a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 10, j: 11, k: 12, o: 13, l: 14, p: 15, ';': 16, "'": 17 };
@@ -30,10 +31,10 @@ function syncRec() {
   if (!b) return;
   const on = store.ui.recording?.input === 'keys';
   b.classList.toggle('on', on);
-  b.textContent = on ? '■ Stop recording' : '⏺ Record what I play';
+  b.textContent = on ? '■ Stop recording' : '● Record what I play';
 }
 
-const recBtn = '<button class="kb-rec" data-rec title="Record what you play into this track, in time with the beat">⏺ Record what I play</button>';
+const recBtn = '<button class="kb-rec" data-rec title="Record what you play into this track, in time with the beat">● Record what I play</button>';
 
 function modeOf() {
   const { track } = selection();
@@ -50,11 +51,11 @@ function draw() {
   const { track } = selection();
   const side = (body) => `<div class="kb-side">${body}</div>`;
   if (!track || track.kind === 'audio') {
-    host.innerHTML = '<div class="kb-msg">Select an instrument or drum track to play it here.<br>Audio tracks record from the mic: press ⏺ at the top.</div>';
+    host.innerHTML = '<div class="kb-msg">Select an instrument or drum track to play it here.<br>Audio tracks record from the mic: press ● at the top.</div>';
     return;
   }
   if (track.kind === 'drums') {
-    host.innerHTML = side(`<b>🥁 ${esc(track.name)}</b><span>Tap the pads or keys A–K</span>${recBtn}`) +
+    host.innerHTML = side(`<b>${icon('drum')}${esc(track.name)}</b><span>Tap the pads or keys A–K</span>${recBtn}`) +
       `<div class="pads" style="--c:${track.color}">${DRUM_NAMES.map((n, i) => `<div class="pad" data-k="${i}">${n}<kbd>${PADKEYS[i].toUpperCase()}</kbd></div>`).join('')}</div>`;
     return;
   }
@@ -75,7 +76,7 @@ function draw() {
     const left = (whiteIdx[m - 1] + 1) * bw - bw * 0.3;
     keys += `<div class="bk" data-k="${m}" style="left:${left}%;width:${bw * 0.6}%">${labels[m] || ''}</div>`;
   }
-  host.innerHTML = side(`<b>🎹 ${esc(track.name)}</b><span>${INSTRUMENTS[track.instrument]?.name || ''} • keys A W S E D F…</span>
+  host.innerHTML = side(`<b>${icon('piano')}${esc(track.name)}</b><span>${INSTRUMENTS[track.instrument]?.name || ''} • keys A W S E D F…</span>
     <div class="row"><button data-oct="-1" title="Octave down (Z)">−</button><span>Octave ${octave}</span><button data-oct="1" title="Octave up (X)">+</button><button data-midi title="Use a USB/Bluetooth MIDI keyboard">MIDI</button></div>${recBtn}`) +
     `<div class="kb-keys">${keys}</div>`;
 }

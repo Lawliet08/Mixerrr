@@ -2,11 +2,14 @@
 // and a help centre with "How do I…?" answers and music words in plain language.
 
 import { esc } from './dom.js';
+import { icon } from './icons.js';
+
+const I = (name) => icon(name, 'i-sm');
 
 const WELCOME = [
-  { icon: '🎤', title: 'Make music just by humming', text: 'No music skills needed. Hum any tune and Mixerrr plays it back on real instruments: piano, guitar, strings and 100 more.' },
-  { icon: '🥁', title: 'A band that follows you', text: 'Pick a style like Pop or Lo-fi. Mixerrr adds chords, a bass line and drums that fit your tune, on the same beat.' },
-  { icon: '💾', title: 'Change it, then save it', text: 'Swap instruments, make it longer, add your voice. Then save it as a music file to keep or share.' },
+  { icon: 'sing', c: '#ff5fc8', title: 'Make music just by humming', text: 'No music skills needed. Hum any tune and Mixerrr plays it back on real instruments: piano, guitar, strings and 100 more.' },
+  { icon: 'band', c: '#ffa94d', title: 'A band that follows you', text: 'Pick a style like Pop or Lo-fi. Mixerrr adds chords, a bass line and drums that fit your tune, on the same beat.' },
+  { icon: 'save', c: '#38d9a9', title: 'Change it, then save it', text: 'Swap instruments, make it longer, add your voice. Then save it as a music file to keep or share.' },
 ];
 
 // The tour: what to point at and what to say. Steps whose target isn't on screen are skipped.
@@ -25,19 +28,19 @@ const TOUR = [
 ];
 
 const HOWTO = [
-  ['Make a song by humming', 'Tap <b>＋</b> then <b>✨ Hum a song</b>. Pick a style, tap the red mic, wait for the 4 clicks, then hum for 4 bars (about 10 seconds). Mixerrr adds the band for you.'],
-  ['Change an instrument', 'Tap the track (the name on the left), then open the <b>Sound</b> tab at the bottom and tap a new instrument. Tap <b>▶</b> to hear it.'],
+  ['Make a song by humming', `Tap <b>${I('plus')} Create</b> then <b>${I('magic')} Hum a song</b>. Pick a style, tap the red mic, wait for the 4 clicks, then hum for 4 bars (about 10 seconds). Mixerrr adds the band for you.`],
+  ['Change an instrument', `Tap the track (the name on the left), then open the <b>Sound</b> tab at the bottom and tap a new instrument. Tap <b>${I('play')}</b> to hear it.`],
   ['Fix wrong notes', 'Tap your hummed block. In the <b>Edit</b> tab each note is a small bar: drag it up or down to change the note, tap it to delete it, or tap an empty spot to add one.'],
   ['Make my song longer', 'Drag the <b>right edge</b> of a block to repeat it. Or tap the block and use <b>×2</b> (doubles it) or <b>Copy</b> (adds a copy after it).'],
-  ['Cut out a part', 'Tap <b>✂</b> at the top, then tap a block where you want to cut it. Tap the piece you don\'t want and press <b>🗑 Delete</b>.'],
+  ['Cut out a part', `Tap <b>${I('cut')}</b> at the top, then tap a block where you want to cut it. Tap the piece you don't want and press <b>${I('trash')} Delete clip</b>.`],
   ['Make something louder or quieter', 'Open the <b>Mix</b> tab and slide that track\'s fader up (louder) or down (quieter).'],
-  ['Add my voice or singing', 'Tap <b>＋</b> then <b>🎙 Record audio</b>. Headphones help, so the music doesn\'t leak into your recording.'],
-  ['Add or change the drums', 'Tap <b>＋</b> then <b>🔲 Drum machine</b> to pick a ready-made beat, or <b>🥁 Beatbox a beat</b> to make one with your mouth ("boom", "tss", "psh").'],
+  ['Add my voice or singing', `Tap <b>${I('plus')} Create</b> then <b>${I('mic')} Record audio</b>. Headphones help, so the music doesn't leak into your recording.`],
+  ['Add or change the drums', `Tap <b>${I('plus')} Create</b> then <b>${I('grid')} Drum machine</b> to pick a ready-made beat, or <b>${I('drum')} Beatbox a beat</b> to make one with your mouth ("boom", "tss", "psh").`],
   ['Change the speed', 'Tap the <b>BPM</b> button at the top and press <b>+</b> or <b>−</b>. Everything stays on the beat.'],
   ['Save it to my phone or share it', 'Tap <b>Export</b>. Choose <b>MP3</b> if you\'re not sure: it plays everywhere. On a phone you can also tap <b>Share…</b>.'],
-  ['Undo a mistake', 'Tap <b>↶</b> at the top. Each tap goes one step further back.'],
-  ['Find my other songs', 'Open the <b>☰ menu</b> and tap <b>My songs</b>. Your work is saved on this device automatically.'],
-  ['It doesn\'t hear me humming', 'Allow the microphone when asked. Hum louder and closer to the mic, with clear separate notes like "da da da". If it still struggles, open <b>☰ → Microphone settings</b>.'],
+  ['Undo a mistake', `Tap <b>${I('undo')}</b> at the top. Each tap goes one step further back.`],
+  ['Find my other songs', `Open the <b>${I('menu')} menu</b> and tap <b>My songs</b>. Your work is saved on this device automatically.`],
+  ['It doesn\'t hear me humming', `Allow the microphone when asked. Hum louder and closer to the mic, with clear separate notes like "da da da". If it still struggles, open <b>${I('menu')} menu → Microphone settings</b>.`],
 ];
 
 const WORDS = [
@@ -66,7 +69,7 @@ export function initHelp(d) {
   document.body.insertAdjacentHTML('beforeend', `
   <dialog id="dlg-welcome" class="welcome">
     <form method="dialog">
-      <div class="wl-slides" id="wl-slides">${WELCOME.map((s, i) => `<section data-i="${i}"><div class="wl-art">${s.icon}</div><h2>${s.title}</h2><p>${s.text}</p></section>`).join('')}</div>
+      <div class="wl-slides" id="wl-slides">${WELCOME.map((s, i) => `<section data-i="${i}"><div class="wl-art" style="--c:${s.c}">${icon(s.icon)}</div><h2>${s.title}</h2><p>${s.text}</p></section>`).join('')}</div>
       <div class="wl-dots" id="wl-dots">${WELCOME.map((_, i) => `<i data-i="${i}"></i>`).join('')}</div>
       <menu>
         <button type="button" class="ghost" id="wl-skip">Skip</button>
@@ -75,7 +78,7 @@ export function initHelp(d) {
         <button type="button" class="primary" id="wl-next">Next</button>
       </menu>
       <div class="wl-end" id="wl-end">
-        <button type="button" class="primary big" id="wl-song">✨ Make my first song</button>
+        <button type="button" class="primary big" id="wl-song">${icon('magic')}<span>Make my first song</span></button>
         <button type="button" class="ghost" id="wl-tour">Show me around first</button>
       </div>
     </form>
@@ -217,10 +220,10 @@ function buildHelp() {
   document.body.insertAdjacentHTML('beforeend', `
   <dialog id="dlg-help" class="helpc">
     <form method="dialog">
-      <header><h2>Help</h2><button value="cancel" class="icon ghost" aria-label="Close">✕</button></header>
+      <header><h2>Help</h2><button value="cancel" class="icon ghost" aria-label="Close">${icon('close')}</button></header>
       <div class="hc-start">
-        <button type="button" data-help="tour"><i>🎓</i><b>Take the tour</b><span>See what everything on the screen does</span></button>
-        <button type="button" data-help="song"><i>✨</i><b>Make a song by humming</b><span>The easiest way to start</span></button>
+        <button type="button" data-help="tour"><i style="--c:#a993ff">${icon('tour')}</i><b>Take the tour</b><span>See what everything on the screen does</span></button>
+        <button type="button" data-help="song"><i style="--c:#ff5fc8">${icon('magic')}</i><b>Make a song by humming</b><span>The easiest way to start</span></button>
       </div>
       <input type="search" id="hc-search" class="hc-search" placeholder="Search help, e.g. louder, save, drums" autocomplete="off">
       <h3 class="hc-h">How do I…?</h3>

@@ -7,8 +7,39 @@ const OUT_GAIN = 0.55; // headroom: samples are levelled to about -16 dBFS RMS p
 let index = null;
 const inst = new Map(); // id -> meta
 const kits = new Map(); // id -> meta
-const loaded = new Map(); // file -> {buffer, delta}
+const loaded = new Map(); // file -> {buffer, delta, used}
 const pending = new Map(); // file -> Promise
+
+// Decoded audio is big (the grand piano is ~100 MB as floats), so instruments the song doesn't
+// use are released, least recently played first, once the total passes a budget that follows
+// the device's memory. Voices already playing keep their own reference, so nothing cuts out.
+const BUDGET = Math.min(420, Math.max(160, (navigator.deviceMemory || 4) * 48)) * 1048576;
+let pinned = new Set();
+const bytesOf = (b) => b.length * b.numberOfChannels * 4;
+
+// The sounds the current song uses: always kept.
+export function pinSounds(ids) {
+  pinned = new Set(ids.map((id) => fileOf(id)).filter(Boolean));
+  trim();
+}
+
+function trim() {
+  let total = 0;
+  for (const v of loaded.values()) total += bytesOf(v.buffer);
+  if (total <= BUDGET) return;
+  const old = [...loaded.entries()].filter(([f]) => !pinned.has(f)).sort((a, b) => a[1].used - b[1].used);
+  for (const [f, v] of old) {
+    if (total <= BUDGET) break;
+    total -= bytesOf(v.buffer);
+    loaded.delete(f);
+  }
+}
+
+export function memoryUse() {
+  let total = 0;
+  for (const v of loaded.values()) total += bytesOf(v.buffer);
+  return { mb: Math.round(total / 1048576), budgetMb: Math.round(BUDGET / 1048576), files: [...loaded.keys()] };
+}
 
 export async function loadIndex() {
   if (index) return index;
@@ -56,9 +87,10 @@ export function ensure(ctx, id) {
       })
       .then((ab) => ctx.decodeAudioData(ab))
       .then((buffer) => {
-        loaded.set(f, { buffer, delta: findMarker(buffer) });
+        loaded.set(f, { buffer, delta: findMarker(buffer), used: performance.now() });
         pending.delete(f);
-        return true;
+        trim();
+        return loaded.has(f);
       })
       .catch((e) => {
         console.warn('Could not load', f, e);
@@ -111,6 +143,7 @@ export function playSampled(ctx, dest, id, midi, t, vel = 0.8, dur = null) {
   const meta = inst.get(id);
   const L = meta && loaded.get(meta.file);
   if (!L) return null;
+  L.used = performance.now();
   const v127 = Math.max(1, Math.min(127, vel * 127));
   const li = pickLayer(meta.layers, v127);
   const z = pickZone(meta.byLayer[li], midi);
@@ -165,6 +198,7 @@ export function playKitHit(ctx, dest, kitId, pad, t, vel = 0.9) {
   const L = k && loaded.get(k.file);
   const zs = L && k.byPad[pad];
   if (!zs) return null;
+  L.used = performance.now();
   const v127 = Math.max(1, Math.min(127, vel * 127));
   const li = pickLayer(k.layers, v127);
   const z = zs[li] || zs.find(Boolean);

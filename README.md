@@ -34,7 +34,7 @@ loop and mix it.
   it, and audio clips can be synced: imported files get their BPM detected and are
   varispeeded to match, or you can "Fit to N bars".
 - **Cut & loop.** Drag clips to move them (Alt-drag copies), drag the right edge to loop or
-  extend, drag the left edge to trim, use ✂ to cut, or split at the playhead. The loop region
+  extend, drag the left edge to trim, use the scissors to cut, or split at the playhead. The loop region
   on the ruler repeats a section while you build it.
 - **🎧 AI audio tools.** On any recording or imported song: clean up background
   noise (hiss, hum, fans), auto-tune to the song's key, change pitch without changing speed,
@@ -64,6 +64,10 @@ loop and mix it.
   a project to one `.mixerrr` file (the arrangement plus lossless FLAC audio) and open it on
   any other device.
 - **Undo/redo** for every edit, including audio processing.
+- **Light on your phone.** Nothing is redrawn while the song is still, and the playhead glides
+  on the graphics chip instead of being redrawn every frame. Instruments load only when a track
+  uses them, and the least-used ones are unloaded when memory gets tight. The MP3 and OGG
+  encoders load only when you export.
 
 ## Run it
 
@@ -103,7 +107,9 @@ Everything starts from **＋ Create**: hum a whole song (the guided flow that al
 your first visit), hum a melody, beatbox a beat, record audio, play an
 instrument, open the drum machine, add an auto band, or import audio.
 Tap a clip to edit it in the bottom panel. Its tabs are **Edit** (the clip), **Sound**
-(the track's instrument and effects), **Mix** and **Play** (keyboard or drum pads).
+(the track's instrument, sound presets and fine-tuning), **Mix** and **Play** (keyboard or
+drum pads). Drag the handle on the panel's top edge, or the empty part of its tab bar, to make
+it taller or shorter. Mixerrr remembers the size.
 
 ## Shortcuts
 
@@ -137,10 +143,12 @@ js/
   analysis/worker.js  runs dsp.js off the main thread
   compose.js          chord picking, bass and drum generation
   ui/                 timeline, edit / sound / mix / play tabs, piano roll, step sequencer
-export/             WAV, FLAC, MP3, OGG, M4A, MIDI and ZIP writers, song details and cover art
+  ui/icons.js         the icon helper (the icons themselves are an SVG sprite in index.html)
+  export/             WAV, FLAC, MP3, OGG, M4A, MIDI and ZIP writers, song details and cover art
   vendor/             LAME MP3 and Ogg Vorbis encoders (WebAssembly)
 samples/              one MP3 per instrument / kit + index.json (zones, loop points)
 tools/build_samples.py renders samples/ from a SoundFont
+tools/build_icons.py  writes the icon sprite into index.html from Lucide's SVG files
 tests/                unit tests for the analysis and clip math (npm test)
 ```
 
@@ -166,3 +174,14 @@ FLAC, WAV, M4A packaging, MIDI and ZIP are written from scratch in `js/export/`.
 Vorbis use [wasm-media-encoders](https://github.com/arseneyr/wasm-media-encoders) (MIT), which
 compiles LAME (LGPL) and libvorbis (BSD) to WebAssembly. It ships unmodified as its own file in
 `js/vendor/` (see `js/vendor/LICENSES.txt`).
+
+### Icons
+
+The icons are from [Lucide](https://lucide.dev/) (ISC; some are derived from Feather, MIT),
+inlined in `index.html` as one SVG sprite so they need no extra download. To change the set,
+edit the list in `tools/build_icons.py` and run it on the `icons/` folder of the
+`lucide-static` package:
+
+```bash
+python3 tools/build_icons.py node_modules/lucide-static/icons
+```

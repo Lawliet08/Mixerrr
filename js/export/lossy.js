@@ -1,5 +1,6 @@
 // MP3 (LAME) and Ogg Vorbis via WebAssembly, with song details written in.
-import { createMp3Encoder, createOggEncoder } from '../vendor/wasm-media-encoders.js';
+// The LAME / libvorbis build is ~780 KB, so it's loaded the first time someone exports, not at startup.
+const encoders = () => import('../vendor/wasm-media-encoders.js');
 import { Bytes, crcOgg, tick } from './bytes.js';
 import { id3, vorbisComments } from './tags.js';
 
@@ -27,7 +28,7 @@ async function run(enc, channels, onProgress) {
 export const MP3_RATES = [44100, 48000];
 
 export async function encodeMp3(channels, sr, { kbps = 320, meta = null, onProgress = null } = {}) {
-  const enc = await createMp3Encoder();
+  const enc = await (await encoders()).createMp3Encoder();
   enc.configure({ sampleRate: sr, channels: channels.length, bitrate: kbps });
   const audio = gapless(await run(enc, channels, onProgress), channels[0].length);
   if (!meta) return audio;
@@ -116,7 +117,7 @@ export function gapless(mp3, samples) {
 
 // quality: Vorbis VBR quality 0–10 (5 ≈ 160 kbps, 8 ≈ 256 kbps, 10 ≈ 500 kbps).
 export async function encodeOgg(channels, sr, { quality = 6, meta = null, onProgress = null } = {}) {
-  const enc = await createOggEncoder();
+  const enc = await (await encoders()).createOggEncoder();
   enc.configure({ sampleRate: sr, channels: channels.length, vbrQuality: quality });
   const ogg = await run(enc, channels, onProgress);
   return meta ? retagOgg(ogg, meta) : ogg;

@@ -5,7 +5,8 @@ import { store, emit, change, makeTrack, select } from '../state.js';
 import { app, resumeAudio } from '../app.js';
 import * as C from '../controller.js';
 import { keyName } from '../analysis/pitch.js';
-import { esc } from './dom.js';
+import { esc, setText } from './dom.js';
+import { icon } from './icons.js';
 
 const BARS = 4;
 
@@ -21,19 +22,19 @@ export const VIBES = {
 
 const SOUNDS = [
   ['piano', '🎹 Piano'], ['brightpiano', '✨ Bright piano'], ['nylonguitar', '🎸 Guitar'], ['overdrive', '🤘 Rock guitar'],
-  ['violin', '🎻 Violin'], ['flute', '🪈 Flute'], ['altosax', '🎷 Sax'], ['trumpet', '🎺 Trumpet'],
+  ['violin', '🎻 Violin'], ['flute', '🎶 Flute'], ['altosax', '🎷 Sax'], ['trumpet', '🎺 Trumpet'],
   ['vibraphone', '🔔 Vibes'], ['musicbox', '🎁 Music box'], ['sawlead', '🎛 Synth lead'], ['oohs', '🗣 Voices'],
 ];
 
 const HTML = `<dialog id="dlg-quick" class="quick">
   <form method="dialog">
-    <header><h2 id="q-title">Hum a song</h2><button value="cancel" class="icon ghost" aria-label="Close">✕</button></header>
+    <header><h2 id="q-title">Hum a song</h2><button value="cancel" class="icon ghost" aria-label="Close">${icon('close')}</button></header>
 
     <section data-step="intro">
       <p class="q-lead">Hum any tune for ${BARS} bars. Mixerrr turns it into a song with chords, bass and drums that follow you.</p>
       <div class="q-label">Pick a style <small>you can change it later</small></div>
       <div class="chips q-vibes" id="q-vibes-intro"></div>
-      <button type="button" class="q-mic" id="q-start" aria-label="Start humming" autofocus><span>🎤</span></button>
+      <button type="button" class="q-mic" id="q-start" aria-label="Start humming" autofocus>${icon('mic')}</button>
       <ol class="q-steps"><li>Tap the mic</li><li>Wait for 4 clicks</li><li>Hum any tune for about 10 seconds</li></ol>
       <p class="q-hint">Clear "da da da" notes work best. Any tune is fine, even a made-up one.</p>
     </section>
@@ -44,7 +45,7 @@ const HTML = `<dialog id="dlg-quick" class="quick">
           <circle cx="60" cy="60" r="52" class="q-ring-bg"/>
           <circle cx="60" cy="60" r="52" class="q-ring-fg" id="q-ring"/>
         </svg>
-        <div class="q-count" id="q-count">4</div>
+        <div class="q-count"><span id="q-count">4</span>${icon('sing', 'q-live')}</div>
         <div class="q-pulse" id="q-pulse"></div>
       </div>
       <div class="q-status" id="q-status">Get ready…</div>
@@ -58,13 +59,13 @@ const HTML = `<dialog id="dlg-quick" class="quick">
     </section>
 
     <section data-step="fail">
-      <div class="q-fail"><i>🤔</i><b>Couldn't hear a tune</b><p id="q-err"></p></div>
-      <menu><button type="button" id="q-skip">Skip for now</button><button type="button" class="primary" id="q-retry">🎤 Try again</button></menu>
+      <div class="q-fail"><i>${icon('micoff')}</i><b>Couldn't hear a tune</b><p id="q-err"></p></div>
+      <menu><button type="button" id="q-skip">Skip for now</button><button type="button" class="primary" id="q-retry">${icon('mic')}<span>Try again</span></button></menu>
     </section>
 
     <section data-step="result">
       <div class="q-song">
-        <button type="button" class="q-play" id="q-play" aria-label="Play or pause">⏸</button>
+        <button type="button" class="q-play" id="q-play" aria-label="Play or pause">${icon('play', 'i-play')}${icon('pause', 'i-pause')}</button>
         <div><b id="q-name"></b><small id="q-info"></small></div>
       </div>
       <div class="q-label">Style <small>changes the chords and drums</small></div>
@@ -72,7 +73,7 @@ const HTML = `<dialog id="dlg-quick" class="quick">
       <div class="q-label">Your tune plays on <small>tap to hear another instrument</small></div>
       <div class="chips q-sounds" id="q-sounds"></div>
       <menu>
-        <button type="button" id="q-again">🎤 Hum again</button>
+        <button type="button" id="q-again">${icon('mic')}<span>Hum again</span></button>
         <span class="spacer"></span>
         <button type="button" id="q-edit">Change more</button>
         <button type="button" class="primary" id="q-export">Save song</button>
@@ -207,19 +208,18 @@ function watch(my, { startBeat }) {
     const pulse = 1 - (((b % 1) + 1) % 1);
     $('q-pulse').style.opacity = (pulse ** 3 * 0.9).toFixed(3);
     if (b < 0) {
-      $('q-count').textContent = Math.ceil(-b);
-      $('q-status').textContent = 'Get ready…';
+      setText($('q-count'), String(Math.ceil(-b)));
+      setText($('q-status'), 'Get ready…');
       ring.style.strokeDashoffset = `${len}`;
       dlg.classList.remove('live');
     } else {
       dlg.classList.add('live');
       const bar = Math.min(BARS, Math.floor(b / bpb) + 1);
-      $('q-count').textContent = '🎤';
-      $('q-status').textContent = `Hum now · bar ${bar} of ${BARS}`;
+      setText($('q-status'), `Hum now · bar ${bar} of ${BARS}`);
       ring.style.strokeDashoffset = `${len * (1 - Math.min(1, b / takeBeats))}`;
       bars.forEach((el, i) => el.classList.toggle('on', i < bar));
     }
-    $('q-level').style.width = Math.min(100, app.recorder.level() * 160) + '%';
+    $('q-level').style.transform = `scaleX(${Math.min(1, app.recorder.level() * 1.6).toFixed(2)})`;
     $('q-done').disabled = b < 1;
     if (b >= takeBeats) return finish();
     raf = requestAnimationFrame(frame);
@@ -280,9 +280,5 @@ function cancel(closing = false) {
 
 // keep the play button in step with the transport
 export function quickFrame() {
-  if (dlg?.open && dlg.dataset.step === 'result') {
-    const s = C.isPlaying() ? '⏸' : '▶';
-    const b = $('q-play');
-    if (b.textContent !== s) b.textContent = s;
-  }
+  if (dlg?.open && dlg.dataset.step === 'result') $('q-play').classList.toggle('playing', C.isPlaying());
 }

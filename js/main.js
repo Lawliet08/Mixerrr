@@ -1,27 +1,32 @@
 // Boot, top bar, tabs, menus, dialogs, shortcuts and autosave.
 import { store, on, emit, change, undo, redo, newProject, resetHistory, findTrack, makeTrack, colorFor, checkpoint, changed, select } from './state.js';
 import { app, initAudio, resumeAudio } from './app.js';
-import { initTimeline, frame as timelineFrame } from './ui/timeline.js';
+import { initTimeline, frame as timelineFrame, resetMeters } from './ui/timeline.js';
 import { initEditor, frame as editorFrame } from './ui/editor.js';
 import { initKeyboard, keyDown, keyUp, releaseAll } from './ui/keyboard.js';
 import { initSound } from './ui/sound.js';
 import { initMix, frame as mixFrame } from './ui/mixview.js';
-import { toast, isTyping, esc } from './ui/dom.js';
+import { toast, isTyping, esc, setText, setMeter } from './ui/dom.js';
 import { saveProject, loadProject, loadBuffer, listProjects, deleteProject, setCurrent } from './storage.js';
 import { NOTE_NAMES, keyName } from './analysis/pitch.js';
 import { DRUM_PRESETS } from './compose.js';
 import * as C from './controller.js';
-import { loadIndex, ensureAll } from './audio/sampler.js';
+import { loadIndex, ensureAll, pinSounds } from './audio/sampler.js';
 import { registerSampled } from './audio/instruments.js';
 import { soundsOf } from './audio/engine.js';
 import { initExport, openExport } from './ui/exportview.js';
 import { initQuick, openQuick, quickFrame } from './ui/quicksong.js';
 import { initHelp, openWelcome, openHelp, startTour, maybeTour } from './ui/tutorial.js';
+import { icon } from './ui/icons.js';
 
 const $ = (id) => document.getElementById(id);
 const SETTINGS = ['rawMic', 'latencyMs', 'autoClean', 'countIn', 'metronome'];
 
 async function boot() {
+  // the saved panel size, set before anything is drawn (no slide on start)
+  document.body.classList.add('boot');
+  applyPanel();
+  setTimeout(() => document.body.classList.remove('boot'), 600);
   initAudio();
   await loadIndex();
   registerSampled();
@@ -55,7 +60,10 @@ async function boot() {
   on('dirty', scheduleSave);
   on('create', create);
   on('clipclick', () => currentTab !== 'edit' && setTab('edit'));
-  requestAnimationFrame(tick);
+  for (const ev of ['transport', 'project', 'select', 'ui', 'loop']) on(ev, () => wake(true));
+  window.addEventListener('resize', () => { applyPanel(); wake(true); });
+  for (const ev of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(ev, () => wake(), { capture: true, passive: true });
+  wake();
   if (window.MixerrrAndroid) {
     document.body.classList.add('is-app');
     // the app went to the background: stop playing / recording
@@ -102,6 +110,7 @@ function preloadSounds() {
   const key = ids.join(',');
   if (key === lastSounds) return;
   lastSounds = key;
+  pinSounds(ids);
   ensureAll(app.ctx, ids);
 }
 
@@ -132,12 +141,86 @@ function syncToolbar() {
   $('opt-countin').checked = ui.countIn;
   $('snap').value = String(ui.snap);
   const playing = C.isPlaying();
-  $('btn-play').textContent = playing ? '⏸' : '▶';
   $('btn-play').classList.toggle('playing', playing);
+  $('btn-play').classList.toggle('loading', !!ui.loadingSounds);
   $('btn-rec').classList.toggle('on', !!ui.recording);
   $('in-meter').classList.toggle('on', ui.recording?.input === 'mic');
   const key = p.key || C.gatherMelody().key;
   $('key-chip').textContent = key ? 'Key: ' + keyName(key) : '';
+}
+
+// ---- bottom panel size: drag its top edge (or the empty part of the tab bar) ----
+// Saved as a share of the screen height, so it fits after the phone turns.
+const PANEL_KEY = 'mixerrr.panel';
+function panelLimits() {
+  const css = getComputedStyle(document.documentElement);
+  const px = (k, d) => parseFloat(css.getPropertyValue(k)) || d;
+  const avail = innerHeight - (document.querySelector('.topbar')?.offsetHeight || 50);
+  const max = Math.max(150, avail - px('--ruler-h', 28) - Math.round(px('--row-h', 64) * 0.9));
+  return { avail, min: 118, max };
+}
+function applyPanel() {
+  const f = +localStorage.getItem(PANEL_KEY);
+  const root = document.documentElement.style;
+  if (!(f > 0)) return root.removeProperty('--panel-h');
+  const { avail, min, max } = panelLimits();
+  root.setProperty('--panel-h', Math.round(Math.max(min, Math.min(max, f * avail))) + 'px');
+}
+function initPanelResize() {
+  const panel = $('panel'), tabs = panel.querySelector('.tabs'), body = document.body;
+  const grip = document.createElement('div');
+  grip.className = 'grip';
+  grip.title = 'Drag to make the panel bigger or smaller';
+  grip.tabIndex = 0;
+  grip.setAttribute('role', 'separator');
+  grip.setAttribute('aria-orientation', 'horizontal');
+  grip.setAttribute('aria-label', 'Panel size');
+  panel.prepend(grip);
+  let drag = null;
+  const setH = (h) => {
+    const { min, max, avail } = panelLimits();
+    const shut = h < min - 40;
+    body.classList.toggle('panel-closed', shut);
+    if (shut) return;
+    h = Math.round(Math.max(min, Math.min(max, h)));
+    document.documentElement.style.setProperty('--panel-h', h + 'px');
+    localStorage.setItem(PANEL_KEY, (h / avail).toFixed(3));
+  };
+  const down = (e) => {
+    if (e.button > 0 || drag) return;
+    // on the tab bar only its empty part drags; buttons stay buttons
+    if (e.currentTarget === tabs && e.target !== tabs && !e.target.matches('.spacer, .keychip')) return;
+    drag = { id: e.pointerId, y: e.clientY, h: panel.getBoundingClientRect().height, moved: false, el: e.currentTarget };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const move = (e) => {
+    if (e.pointerId !== drag?.id) return;
+    const dy = drag.y - e.clientY;
+    if (!drag.moved && Math.abs(dy) < 5) return;
+    drag.moved = true;
+    body.classList.add('resizing');
+    setH(drag.h + dy);
+  };
+  const up = (e) => {
+    if (e.pointerId !== drag?.id) return;
+    const moved = drag.moved;
+    drag = null;
+    body.classList.remove('resizing');
+    if (moved) window.dispatchEvent(new Event('resize'));
+  };
+  for (const el of [grip, tabs]) {
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  }
+  grip.addEventListener('keydown', (e) => {
+    const step = { ArrowUp: 24, ArrowDown: -24 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    setH(panel.getBoundingClientRect().height + step);
+    window.dispatchEvent(new Event('resize'));
+  });
 }
 
 let currentTab = 'edit';
@@ -172,6 +255,7 @@ function wire() {
     document.body.classList.toggle('panel-closed');
     window.dispatchEvent(new Event('resize'));
   };
+  initPanelResize();
 
   // tempo popover
   $('btn-tempo').onclick = () => $('dlg-tempo').showModal();
@@ -359,7 +443,7 @@ async function renderProjects() {
     return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(t).toLocaleDateString();
   };
   $('project-list').innerHTML = list.length
-    ? list.map((x) => `<div class="proj${x.id === store.project.id ? ' current' : ''}" data-proj="${x.id}"><span>🎵</span><b>${esc(x.name)}</b><small>${x.bpm} BPM · ${x.tracks} tracks · ${ago(x.updated)}</small><button type="button" class="icon ghost" data-delproj title="Delete">🗑</button></div>`).join('')
+    ? list.map((x) => `<div class="proj${x.id === store.project.id ? ' current' : ''}" data-proj="${x.id}"><i>${icon('note')}</i><b>${esc(x.name)}</b><small>${x.bpm} BPM · ${x.tracks} tracks · ${ago(x.updated)}</small><button type="button" class="icon ghost" data-delproj title="Delete" aria-label="Delete">${icon('trash')}</button></div>`).join('')
     : '<p class="muted">No saved projects yet.</p>';
 }
 async function openProjects() {
@@ -453,18 +537,37 @@ function fmtTime(beat) {
   return `${Math.floor(beat / bpb) + 1}.${Math.floor(beat % bpb) + 1}.${Math.floor((beat % 1) * 4) + 1}`;
 }
 
-function tick() {
+// The UI clock: meters, time display and playhead checks, 20 times a second while something is
+// playing, recording or still sounding. The playheads themselves glide on the compositor (see
+// Glide), so this needn't run every frame; and it stops completely when the app is idle.
+// Anything that can change the picture (a tap, a key, a transport or project change) wakes it.
+let lastActive = 0, uiTimer = null;
+function wake(now = false) {
+  lastActive = performance.now();
+  if (!uiTimer) {
+    uiTimer = setInterval(uiTick, 50);
+    uiTick();
+  } else if (now) uiTick();
+}
+function uiTick() {
+  const now = performance.now();
   const playing = C.isPlaying();
+  const rec = store.ui.recording;
+  if (playing || rec || (app.mixer && app.mixer.level(null) > 0.0005)) lastActive = now;
+  const live = now - lastActive < 700; // meters fall back to zero after the sound stops
   const beat = C.currentBeat();
-  timelineFrame(beat, playing);
+  timelineFrame(beat, playing, live);
   editorFrame(beat, playing);
-  mixFrame();
+  mixFrame(live);
   quickFrame();
-  $('time-bars').textContent = fmtTime(beat);
+  setText($('time-bars'), fmtTime(beat));
   const secs = Math.max(0, (beat * 60) / store.project.bpm);
-  $('time-secs').textContent = `${Math.floor(secs / 60)}:${(secs % 60).toFixed(1).padStart(4, '0')}`;
-  if (store.ui.recording?.input === 'mic') $('in-meter').firstElementChild.style.height = Math.min(100, app.recorder.level() * 140) + '%';
-  requestAnimationFrame(tick);
+  setText($('time-secs'), `${Math.floor(secs / 60)}:${(secs % 60).toFixed(1).padStart(4, '0')}`);
+  if (rec?.input === 'mic') setMeter($('in-meter').firstElementChild, app.recorder.level() * 1.4);
+  if (live) return;
+  resetMeters();
+  clearInterval(uiTimer);
+  uiTimer = null;
 }
 
 boot();

@@ -6,10 +6,10 @@ import { ensure, isLoaded } from '../audio/sampler.js';
 import { FX_DEFAULTS, FX_PRESETS } from '../audio/mixer.js';
 import { esc } from './dom.js';
 import * as C from '../controller.js';
+import { icon } from './icons.js';
 
 const host = document.getElementById('panel-track');
-const ICONS = { synth: '🎹', drums: '🥁', audio: '🎙' };
-const CAT_ICON = { Pianos: '🎹', Organs: '🪗', Mallets: '🔔', Guitars: '🎸', Bass: '🎸', Strings: '🎻', Voices: '🎤', Brass: '🎺', Woodwinds: '🎷', Synths: '🎛', World: '🪕' };
+const ICONS = { synth: icon('piano'), drums: icon('drum'), audio: icon('mic') };
 let cat = null; // category shown in the instrument browser
 
 // [key, label, min, max, step, format]
@@ -58,25 +58,32 @@ function render() {
     const c = cat && CATEGORIES.includes(cat) ? cat : curCat;
     const cats = CATEGORIES.filter((k) => INSTRUMENT_LIST.some((i) => i.cat === k));
     inst = `<div><div class="group-title">Instrument</div>
-      <div class="chips cats">${cats.map((k) => `<button data-cat="${k}" class="${k === c ? 'on' : ''}${k === curCat ? ' cur' : ''}">${CAT_ICON[k] || '🎵'} ${k}</button>`).join('')}</div>
+      <div class="chips cats">${cats.map((k) => `<button data-cat="${k}" class="${k === c ? 'on' : ''}${k === curCat ? ' cur' : ''}">${k}</button>`).join('')}</div>
       <div class="inst-grid">${INSTRUMENT_LIST.filter((i) => i.cat === c).map((i) => `<button data-inst="${i.id}" class="${i.id === t.instrument ? 'on' : ''}">${esc(i.name)}${i.sampled ? '' : '<small>synth</small>'}</button>`).join('')}</div></div>`;
   } else if (t.kind === 'drums') {
     const k = kitOf(t);
-    inst = `<div><div class="group-title">Drum kit</div><div class="inst-grid">${KIT_LIST.map((x) => `<button data-kit="${x.id}" class="${x.id === k ? 'on' : ''}">🥁 ${esc(x.name)}</button>`).join('')}</div></div>`;
+    inst = `<div><div class="group-title">Drum kit</div><div class="inst-grid">${KIT_LIST.map((x) => `<button data-kit="${x.id}" class="${x.id === k ? 'on' : ''}">${esc(x.name)}</button>`).join('')}</div></div>`;
   }
   const fx = { ...FX_DEFAULTS, ...(t.fx || {}) };
   const cur = Object.entries(FX_PRESETS).find(([, v]) => Object.keys(v).every((k) => Math.abs((k === 'send' ? t.send : fx[k]) - v[k]) < 1e-6))?.[0];
   host.innerHTML = `<div class="sound">
     <div class="sound-head" style="--c:${t.color}"><div class="th-ico">${ICONS[t.kind]}</div><input data-name value="${esc(t.name)}" spellcheck="false" title="Rename track">
-      <span class="spacer"></span><button data-act="dup" title="Duplicate this track">⧉ Duplicate</button><button data-act="del" class="danger" title="Delete this track">🗑 Delete</button></div>
+      <span class="spacer"></span><button data-act="dup" title="Duplicate this track" aria-label="Duplicate this track">${icon('copy')}<span>Duplicate</span></button><button data-act="del" class="danger" title="Delete this track" aria-label="Delete this track">${icon('trash')}<span>Delete</span></button></div>
     ${inst}
     <div><div class="group-title">Sound presets</div><div class="chips">${Object.keys(FX_PRESETS).map((k) => `<button data-preset="${esc(k)}" class="${k === cur ? 'ai' : ''}">${esc(k)}</button>`).join('')}</div></div>
-    <div><div class="group-title">Effects</div><div class="knobs">${KNOBS.map(([k, label, min, max, step, fmt]) => {
+    <details class="fx-more"${fxOpen ? ' open' : ''}><summary class="group-title">Fine-tune <small>volume, tone, echo, reverb…</small></summary><div class="knobs">${KNOBS.map(([k, label, min, max, step, fmt]) => {
       const v = getv(t, k);
       return `<label class="knob"><span>${label}<b data-out="${k}">${fmt(v)}</b></span><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${v}"></label>`;
-    }).join('')}</div></div>
+    }).join('')}</div></details>
   </div>`;
+  // remember whether the sliders are folded open
+  host.querySelector('.fx-more').addEventListener('toggle', (e) => {
+    fxOpen = e.target.open;
+    localStorage.setItem('mixerrr.fx-open', fxOpen ? '1' : '');
+  });
 }
+
+let fxOpen = !!localStorage.getItem('mixerrr.fx-open');
 
 function onInput(e) {
   const k = e.target.dataset.k;

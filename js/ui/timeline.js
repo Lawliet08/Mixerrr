@@ -6,14 +6,16 @@ import {
 import { app } from '../app.js';
 import { INSTRUMENT_LIST, DRUM_NAMES, KIT_LIST, kitOf } from '../audio/instruments.js';
 import { getPeaks } from '../audio/peaks.js';
-import { el, esc, setupCanvas } from './dom.js';
+import { el, esc, setupCanvas, setMeter, Glide } from './dom.js';
 import * as C from '../controller.js';
+import { icon } from './icons.js';
 
 const cssPx = (name, d) => parseInt(getComputedStyle(document.documentElement).getPropertyValue(name)) || d;
 const rowH = () => cssPx('--row-h', 76);
 let HEADER_W = 200;
 let RULER_H = 28;
-const ICONS = { synth: '🎹', drums: '🥁', audio: '🎙' };
+const ICONS = { synth: icon('piano'), drums: icon('drum'), audio: icon('mic') };
+const MAGIC = icon('magic');
 
 const scroller = document.getElementById('arrange');
 const inner = document.getElementById('arrange-inner');
@@ -55,7 +57,7 @@ function render() {
   meters.clear();
 
   const rr = el('div', 'row ruler-row');
-  rr.append(el('div', 'corner', `<span>${p.tracks.length} track${p.tracks.length === 1 ? '' : 's'}</span><span><button data-zoom="0.8" title="Zoom out">−</button><button data-zoom="1.25" title="Zoom in">+</button></span>`));
+  rr.append(el('div', 'corner', `<span>${p.tracks.length} track${p.tracks.length === 1 ? '' : 's'}</span><span><button data-zoom="0.8" title="Zoom out" aria-label="Zoom out">${icon('zoomout', 'i-sm')}</button><button data-zoom="1.25" title="Zoom in" aria-label="Zoom in">${icon('zoomin', 'i-sm')}</button></span>`));
   const ruler = el('div', 'ruler');
   ruler.style.width = w + 'px';
   rulerCanvas = el('canvas');
@@ -67,11 +69,12 @@ function render() {
 
   for (const t of p.tracks) inner.append(trackRow(t, w));
   const add = el('div', 'row add-row');
-  add.append(el('div', 'th', '<button data-add="synth" title="Add an instrument track">+ 🎹</button><button data-add="drums" title="Add a drum track">+ 🥁</button><button data-add="audio" title="Add an audio track for voice or real instruments">+ 🎙</button>'));
+  add.append(el('div', 'th', `<button data-add="synth" title="Add an instrument track" aria-label="Add an instrument track">${icon('plus', 'i-sm')}${icon('piano')}</button><button data-add="drums" title="Add a drum track" aria-label="Add a drum track">${icon('plus', 'i-sm')}${icon('drum')}</button><button data-add="audio" title="Add an audio track for voice or real instruments" aria-label="Add an audio track">${icon('plus', 'i-sm')}${icon('mic')}</button>`));
   inner.append(add);
 
   shadeEl = el('div', 'loop-shade');
   playheadEl = el('div', 'playhead');
+  glide = new Glide(playheadEl);
   inner.append(shadeEl, playheadEl);
   drawRuler(beats);
   updateLoop();
@@ -87,7 +90,7 @@ function trackRow(t, w) {
   lane.dataset.track = t.id;
   lane.style.width = w + 'px';
   if (!t.clips.length) {
-    const hint = { synth: 'Press ⏺ and hum, or double-tap to draw notes', drums: 'Press ⏺ and beatbox, or double-tap to add a beat', audio: 'Press ⏺ to record, or double-tap to import audio' }[t.kind];
+    const hint = { synth: 'Press ● and hum, or double-tap to draw notes', drums: 'Press ● and beatbox, or double-tap to add a beat', audio: 'Press ● to record, or double-tap to import audio' }[t.kind];
     lane.append(el('div', 'lane-hint', hint));
   }
   for (const c of t.clips) lane.append(clipEl(t, c));
@@ -98,7 +101,7 @@ function trackRow(t, w) {
 function headerHtml(t) {
   const sub = t.kind === 'synth' ? (INSTRUMENT_LIST.find((i) => i.id === t.instrument)?.name || 'Instrument')
     : t.kind === 'drums' ? KIT_LIST.find((k) => k.id === kitOf(t))?.name || 'Drum kit' : 'Audio';
-  return `<div class="th-ico">${ICONS[t.kind]}</div><div class="th-name" title="${esc(t.name)}">${esc(t.name)}</div>
+  return `<div class="th-ico"${t.auto ? ' title="Made for you by Auto band"' : ''}>${t.auto ? MAGIC : ICONS[t.kind]}</div><div class="th-name" title="${esc(t.name)}">${esc(t.name)}</div>
   <div class="th-btns"><button class="tb mute${t.mute ? ' on' : ''}" data-act="mute" title="Mute">M</button><button class="tb solo${t.solo ? ' on' : ''}" data-act="solo" title="Solo">S</button></div>
   <div class="th-sub">${esc(sub)}</div><div class="th-meter"><i></i></div>`;
 }
@@ -231,16 +234,25 @@ function updateSelection() {
 }
 
 // Called every animation frame by main.js
-export function frame(beat, playing) {
+let glide = null;
+export function frame(beat, playing, live = true) {
   if (!playheadEl) return;
   const x = HEADER_W + Math.max(0, beat) * ppb();
-  playheadEl.style.transform = `translateX(${x}px)`;
+  if (playing && beat >= 0) {
+    const p = store.project, L = p.loop;
+    const loop = L.on && !app.engine.noLoop && L.end > L.start + 0.01 ? [HEADER_W + L.start * ppb(), HEADER_W + L.end * ppb()] : null;
+    glide.move(x, (ppb() * p.bpm) / 60000, loop);
+  } else glide.place(Math.round(x * 2) / 2);
   if (playing) {
     const view = scroller.scrollLeft;
     const vw = scroller.clientWidth;
     if (x > view + vw - 40 || x < view + HEADER_W) scroller.scrollLeft = Math.max(0, x - HEADER_W - 60);
   }
-  if (app.mixer) for (const [id, m] of meters) m.style.height = Math.min(100, app.mixer.level(id) * 110) + '%';
+  if (live && app.mixer) for (const [id, m] of meters) setMeter(m, app.mixer.level(id) * 1.1);
+}
+
+export function resetMeters() {
+  for (const m of meters.values()) setMeter(m, 0);
 }
 
 export function zoom(factor, clientX = null) {

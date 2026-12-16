@@ -9,6 +9,7 @@ import { StepSeq } from './stepseq.js';
 import { el, esc, setupCanvas, toast } from './dom.js';
 import * as C from '../controller.js';
 import * as T from '../tools.js';
+import { icon } from './icons.js';
 
 const host = document.getElementById('panel-edit');
 let key = null;
@@ -41,7 +42,7 @@ function propsHtml(track, clip) {
     return `<label>Pattern <select data-prop="loopLen" title="Length of the repeating pattern">${lenOpts([1, 2, 4, 8, 16, 32], clip.loopLen)}</select></label>
       <div class="row"><button data-ed="quant" title="Snap all notes to the grid">Quantize</button><button data-ed="scale" title="Move off-key notes into the detected key">Fix to key</button></div>
       <div class="row"><button data-ed="tr" data-v="-12" title="Down an octave">−Oct</button><button data-ed="tr" data-v="-1">−1</button><button data-ed="tr" data-v="1">+1</button><button data-ed="tr" data-v="12" title="Up an octave">+Oct</button></div>
-      <div class="row"><button data-ed="clear">Clear notes</button>${clip.source ? '<button data-ed="redetect" title="Run hum detection again (uses the current Snap grid)">↻ Re-detect</button>' : ''}</div>`;
+      <div class="row"><button data-ed="clear">Clear notes</button>${clip.source ? '<button data-ed="redetect" title="Run hum detection again (uses the current Snap grid)">' + icon('again') + '<span>Re-detect</span></button>' : ''}</div>`;
   }
   if (track.kind === 'drums') {
     return `<label>Pattern <select data-prop="loopLen">${lenOpts([4, 8, 16], clip.loopLen)}</select></label>
@@ -60,32 +61,32 @@ function audioToolsHtml(clip) {
   const off = Math.abs(clip.srcBpm - p.bpm) > 0.05;
   return `<div class="tools"><div class="wave"><canvas></canvas></div>
     <div><div class="group-title">AI tools</div><div class="chips">
-      <button class="ai" data-ed="denoise" title="Remove hiss, hum, fans and other steady background noise">✨ Clean up noise</button>
-      <button class="ai" data-ed="tune" title="Pull sung notes onto the right pitch in the song's key">🎯 Auto-tune</button>
+      <button class="ai" data-ed="denoise" title="Remove hiss, hum, fans and other steady background noise">${icon('magic')}<span>Clean up noise</span></button>
+      <button class="ai" data-ed="tune" title="Pull sung notes onto the right pitch in the song's key">${icon('wand')}<span>Auto-tune</span></button>
     </div></div>
     <div><div class="group-title">Turn into</div><div class="chips">
       <span class="sel"><select data-conv>${[...new Set(INSTRUMENT_LIST.map((i) => i.cat))].map((c) => `<optgroup label="${c}">${INSTRUMENT_LIST.filter((i) => i.cat === c).map((i) => `<option value="${i.id}">${i.name}</option>`).join('')}</optgroup>`).join('')}</select></span>
-      <button data-ed="hum2inst" title="Detect the melody and play it with this instrument">🎵 Notes</button>
-      <button data-ed="bb2drums" title="Detect beatbox hits and play them on the drum kit">🥁 Drum beat</button>
+      <button data-ed="hum2inst" title="Detect the melody and play it with this instrument">${icon('note')}<span>Notes</span></button>
+      <button data-ed="bb2drums" title="Detect beatbox hits and play them on the drum kit">${icon('drum')}<span>Drum beat</span></button>
     </div></div>
     <div><div class="group-title">Edit</div><div class="chips">
-      <button data-ed="norm" title="Make it as loud as possible without clipping">📈 Normalize</button>
-      <button data-ed="fade" title="Short fade in and fade out">◢◣ Fade in/out</button>
-      <button data-ed="rev" title="Play backwards">⇆ Reverse</button>
-      <button data-ed="pitch" data-v="-1" title="Down a semitone, same speed">♭ Pitch −1</button>
-      <button data-ed="pitch" data-v="1" title="Up a semitone, same speed">♯ Pitch +1</button>
-      ${off ? `<button data-ed="match" title="Change the tempo to ${p.bpm} BPM without changing the pitch">⏱ Match ${p.bpm} BPM, keep pitch</button>` : ''}
+      <button data-ed="norm" title="Make it as loud as possible without clipping">${icon('loud')}<span>Normalize</span></button>
+      <button data-ed="fade" title="Short fade in and fade out">${icon('fade')}<span>Fade in/out</span></button>
+      <button data-ed="rev" title="Play backwards">${icon('reverse')}<span>Reverse</span></button>
+      <button data-ed="pitch" data-v="-1" title="Down a semitone, same speed">${icon('arrowdown')}<span>Pitch −1</span></button>
+      <button data-ed="pitch" data-v="1" title="Up a semitone, same speed">${icon('up')}<span>Pitch +1</span></button>
+      ${off ? `<button data-ed="match" title="Change the tempo to ${p.bpm} BPM without changing the pitch">${icon('timer')}<span>Match ${p.bpm} BPM, keep pitch</span></button>` : ''}
     </div></div></div>`;
 }
 
 function emptyHtml(track) {
   const what = track ? `<b>${esc(track.name)}</b> is selected. Tap a clip to edit it, or:` : 'Tap a clip to edit it, or start with:';
-  return `<div class="empty"><h3>Let's make something 🎶</h3><p>${what}</p><div class="cards">
-    <button class="card hero" data-create="song"><i>✨</i><b>Hum a song</b><span>Hum a tune, get chords, bass and drums</span></button>
-    <button class="card" data-create="hum"><i>🎤</i><b>Hum a melody</b><span>It becomes notes on any instrument</span></button>
-    <button class="card" data-create="beatbox"><i>🥁</i><b>Beatbox a beat</b><span>Boom, tss, psh becomes drums</span></button>
-    <button class="card" data-create="voice"><i>🎙</i><b>Record audio</b><span>Voice, guitar, anything</span></button>
-    <button class="card" data-create="band"><i>🎸</i><b>Auto band</b><span>Chords, bass &amp; drums that fit</span></button>
+  return `<div class="empty"><h3>Let's make something</h3><p>${what}</p><div class="cards">
+    <button class="card hero" data-create="song"><i>${icon('magic')}</i><b>Hum a song</b><span>Hum a tune, get chords, bass and drums</span></button>
+    <button class="card" data-create="hum"><i style="--c:#a993ff">${icon('sing')}</i><b>Hum a melody</b><span>It becomes notes on any instrument</span></button>
+    <button class="card" data-create="beatbox"><i style="--c:#4dabf7">${icon('drum')}</i><b>Beatbox a beat</b><span>Boom, tss, psh becomes drums</span></button>
+    <button class="card" data-create="voice"><i style="--c:#ff6b6b">${icon('mic')}</i><b>Record audio</b><span>Voice, guitar, anything</span></button>
+    <button class="card" data-create="band"><i style="--c:#ffa94d">${icon('band')}</i><b>Auto band</b><span>Chords, bass &amp; drums that fit</span></button>
   </div></div>`;
 }
 
@@ -101,13 +102,13 @@ function render() {
   host.innerHTML = `<div class="ed-side">
       <input class="ed-name" data-prop="name" value="${esc(clip.name || '')}" placeholder="Clip name" style="border-left:4px solid ${track.color}">
       <div class="ed-actions">
-        <button data-ed="split" title="Split at the playhead (Ctrl+E)">✂ Split</button>
-        <button data-ed="dup" title="Copy after this clip (Ctrl+D)">⧉ Copy</button>
-        <button data-ed="x2" title="Double the clip length; the content loops">⟲ ×2</button>
-        <button data-ed="loop" title="Set the loop region to this clip">↔ Loop</button>
+        <button data-ed="split" title="Split at the playhead (Ctrl+E)">${icon('cut')}<span>Split</span></button>
+        <button data-ed="dup" title="Copy after this clip (Ctrl+D)">${icon('copy')}<span>Copy</span></button>
+        <button data-ed="x2" title="Double the clip length; the content loops">${icon('double')}<span>×2</span></button>
+        <button data-ed="loop" title="Set the loop region to this clip">${icon('loop')}<span>Loop</span></button>
       </div>
       <div class="ed-props">${propsHtml(track, clip)}</div>
-      <button data-ed="del" class="danger" title="Delete (Del)">🗑 Delete clip</button>
+      <button data-ed="del" class="danger" title="Delete (Del)">${icon('trash')}<span>Delete clip</span></button>
     </div><div class="ed-main">${track.kind === 'audio' ? audioToolsHtml(clip) : ''}</div>`;
   const main = host.querySelector('.ed-main');
   if (track.kind === 'synth') view = new PianoRoll(main);

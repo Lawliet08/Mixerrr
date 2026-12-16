@@ -1,7 +1,7 @@
 // Piano-roll note editor for instrument clips.
 import { store, selection, checkpoint, changed, emit } from '../state.js';
 import { midiName } from '../analysis/pitch.js';
-import { setupCanvas, el } from './dom.js';
+import { setupCanvas, el, Glide } from './dom.js';
 import * as C from '../controller.js';
 
 const BLACK = new Set([1, 3, 6, 8, 10]);
@@ -104,14 +104,17 @@ export class PianoRoll {
 
   setPlayhead(beat, playing) {
     const s = this.sel();
-    if (!s || !playing || beat < s.clip.start || beat >= s.clip.start + s.clip.length) {
-      this.ph.style.display = 'none';
-      return;
+    const on = !!s && playing && beat >= s.clip.start && beat < s.clip.start + s.clip.length;
+    if (on !== this.phOn) {
+      this.phOn = on;
+      this.ph.style.display = on ? 'block' : 'none';
     }
+    if (!on) return this.glide?.place(0);
     const L = s.clip.loopLen;
     const pos = ((((beat - s.clip.start + (s.clip.offset || 0)) % L) + L) % L);
-    this.ph.style.display = 'block';
-    this.ph.style.left = this.kw + pos * this.ppb + 'px';
+    // the compositor moves it, wrapping each time the clip's pattern repeats
+    this.glide ||= new Glide(this.ph);
+    this.glide.move(this.kw + pos * this.ppb, (this.ppb * store.project.bpm) / 60000, [this.kw, this.kw + L * this.ppb]);
   }
 
   hit(clip, b, p) {

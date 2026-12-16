@@ -1,7 +1,7 @@
 // Mix tab: one channel strip per track plus the master fader.
 import { store, on, select, checkpoint, markDirty, change, findTrack } from '../state.js';
 import { app } from '../app.js';
-import { esc } from './dom.js';
+import { esc, setMeter } from './dom.js';
 
 const host = document.getElementById('panel-mix');
 const meters = new Map();
@@ -66,7 +66,7 @@ function onClick(e) {
   else if (e.target.tagName !== 'INPUT' && store.ui.selectedTrackId !== t.id) select(t.id, null);
 }
 
-export function frame() {
+export function frame(live = true) {
   if (!host.classList.contains('on') || !app.mixer) return;
-  for (const [id, m] of meters) m.style.height = Math.min(100, app.mixer.level(id) * 110) + '%';
+  for (const [id, m] of meters) setMeter(m, live ? app.mixer.level(id) * 1.1 : 0);
 }

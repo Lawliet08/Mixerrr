@@ -5,7 +5,7 @@ import {
   makeTrack, makeMidiClip, makeAudioClip, colorFor, splitClip, cloneClip, contentLen, effBpm, clipNotes, songEnd,
 } from './state.js';
 import { playNote, playDrum, INSTRUMENTS, kitOf } from './audio/instruments.js';
-import { ensureAll, sampledInstruments, sampledKits } from './audio/sampler.js';
+import { ensureAll, isLoaded, sampledInstruments, sampledKits } from './audio/sampler.js';
 import { soundsOf } from './audio/engine.js';
 import { renderMix } from './audio/engine.js';
 import { FORMATS, encodeAudio, makeCover } from './export/index.js';
@@ -27,15 +27,21 @@ export const isPlaying = () => !!app.engine?.playing;
 export const currentBeat = () => (isPlaying() ? app.engine.currentBeat() : store.ui.playhead);
 
 // Load the samples a project needs. Shows a progress overlay only if it takes a moment.
+// The play button spins while it waits; the full-screen overlay appears only for slow loads.
 export async function loadSounds() {
   const ids = soundsOf(store.project);
+  if (ids.every(isLoaded)) return;
   let b = null;
-  const timer = setTimeout(() => (b = busy('Loading instruments…')), 250);
+  store.ui.loadingSounds = true;
+  emit('transport');
+  const timer = setTimeout(() => (b = busy('Loading instruments…')), 1500);
   try {
     await ensureAll(app.ctx, ids);
   } finally {
     clearTimeout(timer);
     b?.done();
+    store.ui.loadingSounds = false;
+    emit('transport');
   }
 }
 
@@ -254,7 +260,7 @@ export async function stopRecording() {
     const c = makeMidiClip(rec.startBeat, length, length, notes, 'Hummed melody');
     c.source = { bufferId, bpm: p.bpm };
     addClip(track, c);
-    say(`🎵 Turned your humming into ${notes.length} notes${res.key ? ' in ' + res.key.name : ''}`, 'success', 5000);
+    say(`Turned your humming into ${notes.length} notes${res.key ? ' in ' + res.key.name : ''}`, 'success', 5000);
     return { ok: true, clip: c, notes, key: res.key };
   } else if (track.kind === 'drums') {
     const notes = beatboxToDrums(samples, sr, { secPerBeat: spb, grid: grid() }).filter((n) => n.t < length);
@@ -262,7 +268,7 @@ export async function stopRecording() {
       return fail("Couldn't hear any beats. Try short, punchy sounds: boom, tss, psh.", 'error', 6000);
     }
     addClip(track, makeMidiClip(rec.startBeat, length, length, notes, 'Beatbox'));
-    say(`🥁 Turned your beatbox into ${notes.length} drum hits`, 'success', 5000);
+    say(`Turned your beatbox into ${notes.length} drum hits`, 'success', 5000);
     return { ok: true, notes };
   }
 }
@@ -386,11 +392,11 @@ export function convertAudioClip(clipId, mode, instrument = 'piano') {
   let notes, msg;
   if (mode === 'drums') {
     notes = beatboxToDrums(x, buf.sampleRate, { secPerBeat: spc, grid: grid() });
-    msg = `🥁 Found ${notes.length} drum hits`;
+    msg = `Found ${notes.length} drum hits`;
   } else {
     const res = humToNotes(x, buf.sampleRate, { secPerBeat: spc, grid: grid(), range: INSTRUMENTS[instrument]?.range });
     notes = res.notes;
-    msg = `🎵 Found ${notes.length} notes${res.key ? ' in ' + res.key.name : ''}`;
+    msg = `Found ${notes.length} notes${res.key ? ' in ' + res.key.name : ''}`;
   }
   notes = notes.filter((n) => n.t < L);
   if (!notes.length) {
@@ -485,16 +491,16 @@ export function autoAccompany({ key, style, bass, drums, drumStyle, bassInst = '
   checkpoint();
   // replace earlier generated parts
   p.tracks = p.tracks.filter((t) => !t.auto);
-  const chordT = makeTrack('synth', { name: '✨ Chords', instrument: inst, color: '#38d9a9', auto: 'chords', volume: 0.65 });
+  const chordT = makeTrack('synth', { name: 'Chords', instrument: inst, color: '#38d9a9', auto: 'chords', volume: 0.65 });
   chordT.clips.push(makeMidiClip(mel.start, res.length, res.length, res.chordNotes, res.chords.join(' – ')));
   p.tracks.push(chordT);
   if (bass) {
-    const bt = makeTrack('synth', { name: '✨ Bass', instrument: bassInst, color: '#ffa94d', auto: 'bass', volume: 0.7 });
+    const bt = makeTrack('synth', { name: 'Bass', instrument: bassInst, color: '#ffa94d', auto: 'bass', volume: 0.7 });
     bt.clips.push(makeMidiClip(mel.start, res.length, res.length, res.bassNotes, 'Bass'));
     p.tracks.push(bt);
   }
   if (drums) {
-    const dt = makeTrack('drums', { name: '✨ Drums', color: '#4dabf7', auto: 'drums', volume: 0.75 });
+    const dt = makeTrack('drums', { name: 'Drums', color: '#4dabf7', auto: 'drums', volume: 0.75 });
     dt.kit = { 'Hip-hop': 'tr808', Trap: 'tr808', House: 'electronic', Rock: 'power' }[drumStyle] || 'standard';
     dt.clips.push(makeMidiClip(mel.start, res.length, 4, res.drumNotes, drumStyle));
     p.tracks.push(dt);
@@ -502,7 +508,7 @@ export function autoAccompany({ key, style, bass, drums, drumStyle, bassInst = '
   p.key = { tonic: key.tonic, mode: key.mode };
   if (!p.loop.on || p.loop.end <= mel.start || p.loop.start >= mel.end) p.loop = { on: true, start: mel.start, end: mel.end };
   changed();
-  if (!quiet) toast(`✨ Added ${res.chords.join(' – ')} in ${keyName(key)}. Press play!`, 'success', 6000);
+  if (!quiet) toast(`Added ${res.chords.join(' – ')} in ${keyName(key)}. Press play!`, 'success', 6000);
   return res;
 }
 

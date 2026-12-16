@@ -16,6 +16,7 @@ import { registerSampled } from './audio/instruments.js';
 import { soundsOf } from './audio/engine.js';
 import { initExport, openExport } from './ui/exportview.js';
 import { initQuick, openQuick, quickFrame } from './ui/quicksong.js';
+import { initHelp, openWelcome, openHelp, startTour, maybeTour } from './ui/tutorial.js';
 
 const $ = (id) => document.getElementById(id);
 const SETTINGS = ['rawMic', 'latencyMs', 'autoClean', 'countIn', 'metronome'];
@@ -62,10 +63,10 @@ async function boot() {
   }
   // browsers only allow audio after a user gesture
   window.addEventListener('pointerdown', () => resumeAudio(), { once: true, capture: true });
-  // first visit: go straight to the guided "Hum a song" flow
+  // first visit: a short welcome, which leads into the guided "Hum a song" flow
   if (!localStorage.getItem('mixerrr-seen-help')) {
     localStorage.setItem('mixerrr-seen-help', '1');
-    setTimeout(openQuick, 300);
+    setTimeout(openWelcome, 300);
   }
 }
 
@@ -194,7 +195,9 @@ function wire() {
   // export
   initExport();
   $('btn-export').onclick = () => openExport();
-  initQuick({ newSong, openExport });
+  initQuick({ newSong, openExport, afterEdit: maybeTour });
+  initHelp({ openQuick });
+  $('btn-help').onclick = () => openHelp();
   on('open-project', async (p) => {
     await saveNow();
     await openProject(p, true);
@@ -227,7 +230,10 @@ function wire() {
       $('set-autoclean').checked = !!ui.autoClean;
       $('set-latency').value = ui.latencyMs;
       $('dlg-settings').showModal();
-    } else if (a === 'help') $('dlg-help').showModal();
+    } else if (a === 'help') openHelp();
+    else if (a === 'tour') startTour();
+    else if (a === 'welcome') openWelcome();
+    else if (a === 'song') openQuick();
   };
   $('dlg-settings').addEventListener('close', () => {
     ui.rawMic = $('set-raw').checked;

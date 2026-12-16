@@ -48,6 +48,7 @@
       <button data-tab="play">🎹 <span>Play</span></button>
       <span class="spacer"></span>
       <span class="keychip" id="key-chip" title="Musical key of your song">Key —</span>
+      <button id="btn-help" class="icon ghost help-btn" title="Help and tutorial">?</button>
       <button id="btn-panel" class="icon ghost" title="Show / hide panel">▾</button>
     </nav>
     <div class="panel-body">
@@ -61,13 +62,19 @@
   <!-- side menu -->
   <aside id="drawer" class="drawer" hidden>
     <div class="drawer-head"><span class="logo"></span><b>Mixerrr</b></div>
-    <button data-menu="projects">🗂 My projects</button>
-    <button data-menu="new">✚ New project</button>
-    <button data-menu="import">📂 Import audio or MIDI</button>
-    <button data-menu="backup">💾 Back up this project</button>
-    <button data-menu="restore">📥 Open a backup</button>
-    <button data-menu="settings">⚙ Recording settings</button>
-    <button data-menu="help">❓ How it works</button>
+    <div class="dr-sec">Your songs</div>
+    <button data-menu="song"><i>✨</i><span><b>Hum a new song</b><small>Hum a tune, get a full band</small></span></button>
+    <button data-menu="projects"><i>🗂</i><span><b>My songs</b><small>Open or delete saved songs</small></span></button>
+    <button data-menu="new"><i>✚</i><span><b>Blank song</b><small>Start from an empty page</small></span></button>
+    <div class="dr-sec">Files</div>
+    <button data-menu="import"><i>📂</i><span><b>Add a sound file</b><small>Audio or MIDI from your device</small></span></button>
+    <button data-menu="backup"><i>💾</i><span><b>Back up this song</b><small>One file with everything, to keep safe</small></span></button>
+    <button data-menu="restore"><i>📥</i><span><b>Open a backup</b><small>Bring back a backed-up song</small></span></button>
+    <div class="dr-sec">Help</div>
+    <button data-menu="tour"><i>🎓</i><span><b>Take the tour</b><small>What everything on screen does</small></span></button>
+    <button data-menu="help"><i>❓</i><span><b>Help &amp; how-to</b><small>Answers and music words explained</small></span></button>
+    <button data-menu="welcome"><i>👋</i><span><b>Show the welcome again</b><small>The 3-step intro</small></span></button>
+    <button data-menu="settings"><i>⚙</i><span><b>Microphone settings</b><small>If recordings sound late or noisy</small></span></button>
   </aside>
   <div id="scrim" class="scrim" hidden></div>
 
@@ -162,15 +169,15 @@
 
   <dialog id="dlg-projects">
     <form method="dialog">
-      <header><h2>My projects</h2><button value="cancel" class="icon ghost">✕</button></header>
+      <header><h2>My songs</h2><button value="cancel" class="icon ghost">✕</button></header>
       <div id="project-list" class="project-list"></div>
-      <menu><button type="button" id="btn-newproj" class="primary">✚ New project</button></menu>
+      <menu><button type="button" id="btn-newproj" class="primary">✚ Blank song</button></menu>
     </form>
   </dialog>
 
   <dialog id="dlg-settings">
     <form method="dialog">
-      <h2>Recording settings</h2>
+      <h2>Microphone settings</h2>
       <label class="row switch"><span>Raw mic<small>Best with headphones. Turns off echo cancelling.</small></span><input type="checkbox" id="set-raw"></label>
       <label class="row switch"><span>Clean up voice recordings automatically<small>Removes steady background noise after each take.</small></span><input type="checkbox" id="set-autoclean"></label>
       <label class="row">Latency correction <span><input type="number" id="set-latency" step="5" style="width:72px"> ms</span></label>

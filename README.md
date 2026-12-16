@@ -8,7 +8,10 @@ loop and mix it.
 
 ## What it does
 
-- **✨ Hum a song.** The first screen: pick a vibe (Pop, Lo-fi, Rock, Hip-hop, House, Ballad),
+- **🎓 Made for beginners.** A 3-step welcome, a guided tour that points at each part of the
+  screen, and a Help screen (the **?** button) with searchable "How do I…?" answers and music
+  words explained in plain language.
+- **✨ Hum a song.** After the welcome: pick a vibe (Pop, Lo-fi, Rock, Hip-hop, House, Ballad),
   hum four bars after the count-in, and get a looping song with chords, bass and drums that
   follow your tune. Switch the style or the melody's instrument while it plays, then keep
   editing or save it.

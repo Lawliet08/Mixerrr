@@ -31,10 +31,11 @@ const HTML = `<dialog id="dlg-quick" class="quick">
 
     <section data-step="intro">
       <p class="q-lead">Hum any tune for ${BARS} bars. Mixerrr turns it into a song with chords, bass and drums that follow you.</p>
-      <div class="q-label">Pick a vibe</div>
+      <div class="q-label">Pick a style <small>you can change it later</small></div>
       <div class="chips q-vibes" id="q-vibes-intro"></div>
       <button type="button" class="q-mic" id="q-start" aria-label="Start humming" autofocus><span>🎤</span></button>
-      <p class="q-hint">You'll hear 4 clicks, then hum. Clear "da da da" notes work best.</p>
+      <ol class="q-steps"><li>Tap the mic</li><li>Wait for 4 clicks</li><li>Hum any tune for about 10 seconds</li></ol>
+      <p class="q-hint">Clear "da da da" notes work best. Any tune is fine, even a made-up one.</p>
     </section>
 
     <section data-step="rec">
@@ -66,14 +67,14 @@ const HTML = `<dialog id="dlg-quick" class="quick">
         <button type="button" class="q-play" id="q-play" aria-label="Play or pause">⏸</button>
         <div><b id="q-name"></b><small id="q-info"></small></div>
       </div>
-      <div class="q-label">Style</div>
+      <div class="q-label">Style <small>changes the chords and drums</small></div>
       <div class="chips q-vibes" id="q-vibes-result"></div>
-      <div class="q-label">Your melody plays on</div>
+      <div class="q-label">Your tune plays on <small>tap to hear another instrument</small></div>
       <div class="chips q-sounds" id="q-sounds"></div>
       <menu>
         <button type="button" id="q-again">🎤 Hum again</button>
         <span class="spacer"></span>
-        <button type="button" id="q-edit">Edit tracks</button>
+        <button type="button" id="q-edit">Change more</button>
         <button type="button" class="primary" id="q-export">Save song</button>
       </menu>
     </section>
@@ -106,7 +107,10 @@ export function initQuick(d) {
   $('q-done').onclick = () => finish();
   $('q-cancel').onclick = () => cancel();
   $('q-skip').onclick = () => dlg.close();
-  $('q-edit').onclick = () => dlg.close();
+  $('q-edit').onclick = () => {
+    dlg.close();
+    deps.afterEdit?.();
+  };
   $('q-export').onclick = () => {
     dlg.close();
     deps.openExport();

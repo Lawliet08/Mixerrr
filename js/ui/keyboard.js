@@ -5,6 +5,7 @@ import { midiName } from '../analysis/pitch.js';
 import { esc, toast } from './dom.js';
 import * as C from '../controller.js';
 import { icon } from './icons.js';
+import { haptic } from './haptics.js';
 
 const host = document.getElementById('panel-play');
 const KEYMAP = { a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 10, j: 11, k: 12, o: 13, l: 14, p: 15, ';': 16, "'": 17 };
@@ -90,6 +91,7 @@ function down(e) {
   e.preventDefault();
   const key = +k.dataset.k;
   C.noteOn(key);
+  haptic('tap');
   const id = e.pointerId;
   const up = (ev) => {
     if (ev.pointerId !== id) return;

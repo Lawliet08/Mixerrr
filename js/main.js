@@ -18,6 +18,7 @@ import { initExport, openExport } from './ui/exportview.js';
 import { initQuick, openQuick, quickFrame } from './ui/quicksong.js';
 import { initHelp, openWelcome, openHelp, startTour, maybeTour } from './ui/tutorial.js';
 import { icon } from './ui/icons.js';
+import { haptic } from './ui/haptics.js';
 
 const $ = (id) => document.getElementById(id);
 const SETTINGS = ['rawMic', 'latencyMs', 'autoClean', 'countIn', 'metronome'];
@@ -41,6 +42,7 @@ async function boot() {
     console.warn('Could not restore the saved project', e);
   }
   app.mixer.sync(store.project);
+  await Promise.race([document.fonts?.load('600 13px Inter'), new Promise((r) => setTimeout(r, 500))]).catch(() => {});
   initTimeline();
   initEditor();
   initSound();
@@ -63,6 +65,7 @@ async function boot() {
   for (const ev of ['transport', 'project', 'select', 'ui', 'loop']) on(ev, () => wake(true));
   window.addEventListener('resize', () => { applyPanel(); wake(true); });
   for (const ev of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(ev, () => wake(), { capture: true, passive: true });
+  initTouchFeel();
   wake();
   if (window.MixerrrAndroid) {
     document.body.classList.add('is-app');
@@ -76,6 +79,14 @@ async function boot() {
     localStorage.setItem('mixerrr-seen-help', '1');
     setTimeout(openWelcome, 300);
   }
+}
+
+// the launch screen fades away once the app has drawn itself
+function hideSplash() {
+  const s = $('splash');
+  if (!s || s.classList.contains('done')) return;
+  s.classList.add('done');
+  setTimeout(() => s.remove(), 600);
 }
 
 async function openProject(p, announce = true, say = announce) {
@@ -177,9 +188,12 @@ function initPanelResize() {
   grip.setAttribute('aria-label', 'Panel size');
   panel.prepend(grip);
   let drag = null;
+  let edge = null; // a light bump when the panel reaches its smallest or biggest size, a firmer one when it shuts
   const setH = (h) => {
     const { min, max, avail } = panelLimits();
     const shut = h < min - 40;
+    const at = shut ? 'shut' : h <= min ? 'min' : h >= max ? 'max' : null;
+    if (at !== edge) { edge = at; if (at) haptic(at === 'shut' ? 'press' : 'tick'); }
     body.classList.toggle('panel-closed', shut);
     if (shut) return;
     h = Math.round(Math.max(min, Math.min(max, h)));
@@ -191,6 +205,7 @@ function initPanelResize() {
     // on the tab bar only its empty part drags; buttons stay buttons
     if (e.currentTarget === tabs && e.target !== tabs && !e.target.matches('.spacer, .keychip')) return;
     drag = { id: e.pointerId, y: e.clientY, h: panel.getBoundingClientRect().height, moved: false, el: e.currentTarget };
+    edge = null;
     e.currentTarget.setPointerCapture(e.pointerId);
   };
   const move = (e) => {
@@ -221,6 +236,19 @@ function initPanelResize() {
     setH(panel.getBoundingClientRect().height + step);
     window.dispatchEvent(new Event('resize'));
   });
+}
+
+// On a phone, the controls answer a touch with a small click you can feel (the Android app uses the
+// phone's own haptics; it follows the system "touch feedback" setting). Keys, pads, the step grid and
+// clip snapping give their own, finer feedback.
+function initTouchFeel() {
+  const firm = '#btn-play, #btn-rec, .fab, .q-mic, .hc-start button, dialog .primary';
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    const t = e.target.closest?.('button, [role=tab], .chip, label, select, summary');
+    if (!t || t.disabled || t.closest('[data-k]')) return;
+    haptic(t.matches(firm) ? 'press' : 'tick');
+  }, { capture: true, passive: true });
 }
 
 let currentTab = 'edit';
@@ -537,6 +565,44 @@ function fmtTime(beat) {
   return `${Math.floor(beat / bpb) + 1}.${Math.floor(beat % bpb) + 1}.${Math.floor((beat % 1) * 4) + 1}`;
 }
 
+// A small light by the time display blinks on every beat, brighter on the first beat of each bar.
+// It is one looping animation the compositor runs by itself; the UI clock only re-aims it when it
+// drifts from the music (after a seek, a loop jump or a tempo change), like the playheads.
+const beatLight = { anim: null, key: '', off: 0 };
+function beatLightFrame(beat, on) {
+  const el = $('beat-light');
+  if (!el) return;
+  if (!on) {
+    if (beatLight.anim) { beatLight.anim.cancel(); beatLight.anim = null; }
+    return;
+  }
+  const { bpm, beatsPerBar: bpb } = store.project;
+  const barMs = (bpb * 60000) / bpm;
+  const at = ((((beat % bpb) + bpb) % bpb) / bpb) * barMs; // where in the bar the music is, in ms
+  const key = `${bpm}/${bpb}`;
+  let a = beatLight.anim;
+  if (a && beatLight.key === key) {
+    const d = Math.abs((((a.currentTime || 0) % barMs) + barMs) % barMs - at);
+    const err = Math.min(d, barMs - d);
+    beatLight.off = err > 40 ? beatLight.off + 1 : 0;
+    if (err < 120 && beatLight.off < 2) return;
+  } else {
+    a?.cancel();
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const frames = [];
+    for (let i = 0; i < bpb; i++) {
+      const big = i === 0 && !calm ? 1.45 : 1;
+      frames.push({ offset: i / bpb, opacity: i ? 0.85 : 1, transform: `scale(${big})`, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' });
+      frames.push({ offset: (i + 0.4) / bpb, opacity: 0.22, transform: 'scale(1)', easing: 'steps(1, end)' });
+    }
+    frames.push({ offset: 1, opacity: 0.22, transform: 'scale(1)' });
+    a = beatLight.anim = el.animate(frames, { duration: barMs, iterations: Infinity });
+    beatLight.key = key;
+  }
+  beatLight.off = 0;
+  a.currentTime = at;
+}
+
 // The UI clock: meters, time display and playhead checks, 20 times a second while something is
 // playing, recording or still sounding. The playheads themselves glide on the compositor (see
 // Glide), so this needn't run every frame; and it stops completely when the app is idle.
@@ -560,6 +626,7 @@ function uiTick() {
   editorFrame(beat, playing);
   mixFrame(live);
   quickFrame();
+  beatLightFrame(beat, playing || !!rec);
   setText($('time-bars'), fmtTime(beat));
   const secs = Math.max(0, (beat * 60) / store.project.bpm);
   setText($('time-secs'), `${Math.floor(secs / 60)}:${(secs % 60).toFixed(1).padStart(4, '0')}`);
@@ -570,4 +637,7 @@ function uiTick() {
   uiTimer = null;
 }
 
-boot();
+setTimeout(hideSplash, 8000); // never leave it up, whatever happens
+boot()
+  .catch((e) => console.error('Start-up failed', e))
+  .finally(() => requestAnimationFrame(() => requestAnimationFrame(hideSplash)));

@@ -1,5 +1,6 @@
 // Microphone capture via an AudioWorklet, with sample-accurate timestamps so takes
 // line up with the beat.
+import { livePitch } from '../analysis/pitch.js';
 
 const WORKLET = `
 class MixerrrRec extends AudioWorkletProcessor {
@@ -91,6 +92,19 @@ export class Recorder {
     return { data: out, startTime: f0 / sr, sampleRate: sr };
   }
 
+  // The note being sung this moment (Hz, 0 if none), for the live pitch line.
+  pitchNow() {
+    if (!this.src) return 0;
+    if (!this.pitchAn) {
+      this.pitchAn = this.ctx.createAnalyser();
+      this.pitchAn.fftSize = 2048;
+      this.pitchBuf = new Float32Array(2048);
+      this.src.connect(this.pitchAn);
+    }
+    this.pitchAn.getFloatTimeDomainData(this.pitchBuf);
+    return livePitch(this.pitchBuf, this.ctx.sampleRate);
+  }
+
   level() {
     if (!this.analyser) return 0;
     this.analyser.getFloatTimeDomainData(this.levelBuf);
@@ -103,5 +117,7 @@ export class Recorder {
     if (this.stream) for (const t of this.stream.getTracks()) t.stop();
     try { this.src?.disconnect(); this.node?.disconnect(); } catch { /* ignore */ }
     this.stream = null;
+    this.src = null;
+    this.pitchAn = null;
   }
 }

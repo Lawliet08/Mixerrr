@@ -3,6 +3,7 @@ import { selection, checkpoint, changed, emit } from '../state.js';
 import { DRUM_NAMES } from '../audio/instruments.js';
 import { el } from './dom.js';
 import * as C from '../controller.js';
+import { haptic } from './haptics.js';
 
 export class StepSeq {
   constructor(host) {
@@ -72,6 +73,7 @@ export class StepSeq {
     this.paint = !cell.classList.contains('on');
     this.accent = e.shiftKey;
     this.apply(cell, this.paint, this.accent);
+    haptic('tick');
     const up = () => {
       window.removeEventListener('pointerup', up);
       this.paint = null;
@@ -83,7 +85,10 @@ export class StepSeq {
   over(e) {
     if (this.paint == null) return;
     const cell = e.target.closest('i[data-s]');
-    if (cell && cell.classList.contains('on') !== this.paint) this.apply(cell, this.paint, this.accent);
+    if (cell && cell.classList.contains('on') !== this.paint) {
+      this.apply(cell, this.paint, this.accent);
+      haptic('tick');
+    }
   }
 
   setPlayhead(beat, playing) {

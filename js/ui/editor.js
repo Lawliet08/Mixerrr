@@ -266,7 +266,7 @@ class AudioView {
       g.fillRect(x, mid - a, 1, Math.max(1, a * 2));
     }
     g.fillStyle = '#aab0c8';
-    g.font = '11px system-ui';
+    g.font = '11px Inter, system-ui, sans-serif';
     g.fillText(`${clip.duration.toFixed(2)} s • ${effBpm(clip, p.bpm)} BPM • ${L.toFixed(2)} beats`, 8, 14);
   }
 }

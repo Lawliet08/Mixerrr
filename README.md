@@ -13,8 +13,8 @@ loop and mix it.
   words explained in plain language.
 - **✨ Hum a song.** After the welcome: pick a vibe (Pop, Lo-fi, Rock, Hip-hop, House, Ballad),
   hum four bars after the count-in, and get a looping song with chords, bass and drums that
-  follow your tune. Switch the style or the melody's instrument while it plays, then keep
-  editing or save it.
+  follow your tune. While you hum, your tune is drawn as a live line, higher notes higher up.
+  Switch the style or the melody's instrument while it plays, then keep editing or save it.
 - **🎤 Hum → instrument.** Hum or sing a melody and it's turned into notes (pitch tracking,
   auto-tuning, snapped to the beat grid and the detected key). Play it back on any of
   over 100 real sampled instruments: grand, bright and electric pianos, organs, mallets,
@@ -64,10 +64,14 @@ loop and mix it.
   a project to one `.mixerrr` file (the arrangement plus lossless FLAC audio) and open it on
   any other device.
 - **Undo/redo** for every edit, including audio processing.
-- **Light on your phone.** Nothing is redrawn while the song is still, and the playhead glides
-  on the graphics chip instead of being redrawn every frame. Instruments load only when a track
-  uses them, and the least-used ones are unloaded when memory gets tight. The MP3 and OGG
-  encoders load only when you export.
+- **Feels like an app.** A launch screen, the Inter typeface, a light by the time display that
+  blinks on every beat, smooth sheets and dialogs, and on the Android app a small click you can
+  feel when you tap pads, keys, steps and buttons, snap a clip into place or count in (it follows
+  the phone's "touch feedback" setting).
+- **Light on your phone.** Nothing is redrawn while the song is still, and the playhead and the
+  beat light run on the graphics chip instead of being redrawn every frame. Instruments load only
+  when a track uses them, and the least-used ones are unloaded when memory gets tight. The MP3
+  and OGG encoders load only when you export.
 
 ## Run it
 
@@ -88,7 +92,8 @@ Use **headphones** when recording over a beat. On speakers, the beat leaks into 
 The `android/` folder wraps Mixerrr in a native Android app (Android 8.0+). It runs the same
 web code in a WebView, with a phone-friendly landscape layout and touch support. It also
 handles the microphone permission, picks audio, MIDI and backup files to import, saves exports
-to `Downloads/Mixerrr`, opens the share sheet, and encodes M4A with the phone's own AAC encoder.
+to `Downloads/Mixerrr`, opens the share sheet, encodes M4A with the phone's own AAC encoder,
+and gives touch feedback through the phone's own haptics.
 
 To build the APK you need JDK 17+ and the Android SDK (platform 35):
 
@@ -144,6 +149,7 @@ js/
   compose.js          chord picking, bass and drum generation
   ui/                 timeline, edit / sound / mix / play tabs, piano roll, step sequencer
   ui/icons.js         the icon helper (the icons themselves are an SVG sprite in index.html)
+  ui/haptics.js       touch feedback (the Android app's haptics, or vibration in a phone browser)
   export/             WAV, FLAC, MP3, OGG, M4A, MIDI and ZIP writers, song details and cover art
   vendor/             LAME MP3 and Ogg Vorbis encoders (WebAssembly)
 samples/              one MP3 per instrument / kit + index.json (zones, loop points)
@@ -174,6 +180,13 @@ FLAC, WAV, M4A packaging, MIDI and ZIP are written from scratch in `js/export/`.
 Vorbis use [wasm-media-encoders](https://github.com/arseneyr/wasm-media-encoders) (MIT), which
 compiles LAME (LGPL) and libvorbis (BSD) to WebAssembly. It ships unmodified as its own file in
 `js/vendor/` (see `js/vendor/LICENSES.txt`).
+
+### Typeface
+
+The interface uses [Inter](https://rsms.me/inter/) by Rasmus Andersson (SIL Open Font License
+1.1; see `css/fonts/LICENSE-Inter.txt`). It ships as one 47 KB variable font file with the Latin
+letters, taken from the `@fontsource-variable/inter` package, so it works offline and looks the
+same on every phone.
 
 ### Icons
 

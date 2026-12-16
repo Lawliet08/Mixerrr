@@ -5,8 +5,9 @@ import { store, emit, change, makeTrack, select } from '../state.js';
 import { app, resumeAudio } from '../app.js';
 import * as C from '../controller.js';
 import { keyName } from '../analysis/pitch.js';
-import { esc, setText } from './dom.js';
+import { esc, setText, setupCanvas } from './dom.js';
 import { icon } from './icons.js';
+import { haptic } from './haptics.js';
 
 const BARS = 4;
 
@@ -49,7 +50,7 @@ const HTML = `<dialog id="dlg-quick" class="quick">
         <div class="q-pulse" id="q-pulse"></div>
       </div>
       <div class="q-status" id="q-status">Get ready…</div>
-      <div class="q-bars" id="q-bars"></div>
+      <div class="q-pitch" id="q-pitch"><canvas id="q-pitch-cv"></canvas><span class="q-pitch-label"><b>Your tune draws here</b></span><i class="q-pdot" id="q-pdot"></i></div>
       <div class="q-level"><i id="q-level"></i></div>
       <menu><button type="button" id="q-cancel">Cancel</button><button type="button" class="primary" id="q-done">I'm done</button></menu>
     </section>
@@ -190,17 +191,100 @@ async function begin(again = false) {
   store.ui.countIn = countIn;
   if (!started) return step('intro');
   takeBeats = BARS * store.project.beatsPerBar;
-  $('q-bars').innerHTML = Array.from({ length: BARS }, () => '<i></i>').join('');
   step('rec');
+  ribbon.reset();
   watch(my, started);
 }
+
+// The live pitch line: while you hum, the tune is drawn left to right across the four bars,
+// higher notes higher up. Each frame adds only the newest piece; everything is redrawn only when
+// the tune goes past the range shown so far. A note's last three readings are averaged by their
+// median, so a one-off octave slip never shows as a spike.
+const ribbon = {
+  reset() {
+    const box = $('q-pitch');
+    box.classList.remove('has');
+    this.w = Math.max(40, box.clientWidth);
+    this.h = Math.max(20, box.clientHeight);
+    this.g = setupCanvas($('q-pitch-cv'), this.w, this.h);
+    this.pts = [];
+    this.hist = [];
+    this.last = null;
+    this.miss = 0;
+    this.lo = this.hi = null;
+    this.dot = $('q-pdot');
+    this.dot.style.opacity = '0';
+    this.grid();
+  },
+  grid() {
+    const { g, w, h } = this;
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    for (let i = 1; i < BARS; i++) g.fillRect(Math.round(this.x(i / BARS)), 5, 1, h - 10);
+    const line = g.createLinearGradient(0, 0, w, 0);
+    line.addColorStop(0, '#a993ff');
+    line.addColorStop(1, '#ff5fc8');
+    g.strokeStyle = line;
+    g.lineCap = g.lineJoin = 'round';
+  },
+  x(frac) {
+    return 7 + Math.min(1, Math.max(0, frac)) * (this.w - 14);
+  },
+  y(p) {
+    return 6 + (1 - (p - this.lo) / (this.hi - this.lo)) * (this.h - 12);
+  },
+  seg(a, b) {
+    const { g } = this;
+    for (const [width, alpha] of [[7, 0.2], [2.5, 1]]) {
+      g.globalAlpha = alpha;
+      g.lineWidth = width;
+      g.beginPath();
+      g.moveTo(a ? a.x : b.x - 0.01, this.y(a ? a.p : b.p));
+      g.lineTo(b.x, this.y(b.p));
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  },
+  add(frac, hz) {
+    if (!this.g) return;
+    if (!(hz > 0)) {
+      this.hist.length = 0;
+      if (++this.miss > 4) this.last = null; // a real gap between notes, not a missed reading
+      this.dot.style.opacity = '0';
+      return;
+    }
+    this.miss = 0;
+    this.hist.push(69 + 12 * Math.log2(hz / 440));
+    if (this.hist.length > 3) this.hist.shift();
+    const p = [...this.hist].sort((a, b) => a - b)[this.hist.length >> 1];
+    const q = { x: this.x(frac), p, join: !!this.last };
+    this.pts.push(q);
+    if (this.lo == null) {
+      this.lo = p - 7;
+      this.hi = p + 7;
+      $('q-pitch').classList.add('has');
+    }
+    if (p < this.lo + 1 || p > this.hi - 1) {
+      this.lo = Math.min(this.lo, p - 3);
+      this.hi = Math.max(this.hi, p + 3);
+      this.grid();
+      let prev = null;
+      for (const r of this.pts) {
+        this.seg(r.join ? prev : null, r);
+        prev = r;
+      }
+    } else this.seg(q.join ? this.last : null, q);
+    this.last = q;
+    this.dot.style.transform = `translate(${q.x.toFixed(1)}px, ${this.y(p).toFixed(1)}px)`;
+    this.dot.style.opacity = '1';
+  },
+};
 
 // Draw the count-in, progress ring and mic level; stop on its own after BARS bars.
 function watch(my, { startBeat }) {
   const ring = $('q-ring');
   const len = 2 * Math.PI * 52;
   ring.style.strokeDasharray = `${len}`;
-  const bars = [...$('q-bars').children];
   const bpb = store.project.beatsPerBar;
   const frame = () => {
     if (my !== run || !store.ui.recording) return;
@@ -208,16 +292,17 @@ function watch(my, { startBeat }) {
     const pulse = 1 - (((b % 1) + 1) % 1);
     $('q-pulse').style.opacity = (pulse ** 3 * 0.9).toFixed(3);
     if (b < 0) {
-      setText($('q-count'), String(Math.ceil(-b)));
+      if (setText($('q-count'), String(Math.ceil(-b)))) haptic('tap'); // the phone taps along with the count-in
       setText($('q-status'), 'Get ready…');
       ring.style.strokeDashoffset = `${len}`;
       dlg.classList.remove('live');
     } else {
+      if (!dlg.classList.contains('live')) haptic('confirm');
       dlg.classList.add('live');
       const bar = Math.min(BARS, Math.floor(b / bpb) + 1);
       setText($('q-status'), `Hum now · bar ${bar} of ${BARS}`);
       ring.style.strokeDashoffset = `${len * (1 - Math.min(1, b / takeBeats))}`;
-      bars.forEach((el, i) => el.classList.toggle('on', i < bar));
+      ribbon.add(b / takeBeats, app.recorder.pitchNow());
     }
     $('q-level').style.transform = `scaleX(${Math.min(1, app.recorder.level() * 1.6).toFixed(2)})`;
     $('q-done').disabled = b < 1;

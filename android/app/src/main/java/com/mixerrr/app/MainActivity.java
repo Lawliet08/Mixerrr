@@ -16,6 +16,7 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.util.Log;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -66,7 +67,7 @@ public class MainActivity extends Activity {
                 .build();
 
         web = new WebView(this);
-        web.setBackgroundColor(0xFF111219);
+        web.setBackgroundColor(0xFF0F1016);
         setContentView(web);
         hideSystemBars();
 
@@ -84,7 +85,11 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                return loader.shouldInterceptRequest(request.getUrl());
+                WebResourceResponse r = loader.shouldInterceptRequest(request.getUrl());
+                // the asset loader does not know .woff2 on every Android version: name the font type here
+                String path = request.getUrl().getPath();
+                if (r != null && path != null && path.endsWith(".woff2")) r.setMimeType("font/woff2");
+                return r;
             }
 
             @Override
@@ -240,6 +245,23 @@ public class MainActivity extends Activity {
      * encode AAC with the phone's own encoder for .m4a export.
      */
     private class Bridge {
+        /**
+         * A light touch of the phone's vibration motor, the same kind the keyboard uses. It follows
+         * the system's touch-feedback setting and needs no permission.
+         */
+        @JavascriptInterface
+        public void haptic(String kind) {
+            final int c;
+            switch (kind == null ? "" : kind) {
+                case "tap": c = HapticFeedbackConstants.KEYBOARD_TAP; break;
+                case "press": c = HapticFeedbackConstants.VIRTUAL_KEY; break;
+                case "confirm": c = Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY; break;
+                case "reject": c = Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.REJECT : HapticFeedbackConstants.LONG_PRESS; break;
+                default: c = HapticFeedbackConstants.CLOCK_TICK;
+            }
+            web.post(() -> web.performHapticFeedback(c));
+        }
+
         private File temp;
         private OutputStream tempOut;
         private String name;

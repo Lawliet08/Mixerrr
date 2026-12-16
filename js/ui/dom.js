@@ -1,4 +1,5 @@
 import { icon } from './icons.js';
+import { haptic } from './haptics.js';
 export function el(tag, cls, html) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -9,10 +10,10 @@ export function el(tag, cls, html) {
 // Per-frame updates write only when something changed: rewriting the same text or size still
 // costs the browser a style and layout pass, which keeps a phone busy (and warm) for nothing.
 export function setText(e, s) {
-  if (e && e.__t !== s) {
-    e.__t = s;
-    e.textContent = s;
-  }
+  if (!e || e.__t === s) return false;
+  e.__t = s;
+  e.textContent = s;
+  return true;
 }
 
 // Level meters scale on the GPU (transform) instead of changing height, so they never cause layout.
@@ -29,8 +30,8 @@ export function setMeter(e, v) {
 // only checks now and then that it still matches the audio clock, re-aiming it after a seek,
 // tempo or zoom change. Measured on a slow phone: ~2% CPU instead of ~35% for a frame loop.
 export class Glide {
-  constructor(el) {
-    this.el = el;
+  constructor(...els) {
+    this.els = els; // the line, and its head in the ruler: they move as one
     this.anims = [];
     this.plan = null;
     this.x = null;
@@ -45,7 +46,7 @@ export class Glide {
     if (this.plan) this.cancel();
     if (x !== this.x) {
       this.x = x;
-      this.el.style.transform = `translateX(${x}px)`;
+      for (const e of this.els) e.style.transform = `translateX(${x}px)`;
     }
   }
   // Where the running animation has the playhead now (px), or null.
@@ -70,31 +71,31 @@ export class Glide {
     this.off = 0;
     this.cancel();
     this.x = null;
-    if (!this.el.animate || !(v > 0)) return this.place(x);
+    if (!this.els[0].animate || !(v > 0)) return this.place(x);
     const tr = (px) => ({ transform: `translateX(${px}px)` });
+    const go = (frames, opts) => this.els.map((e) => e.animate(frames, opts));
+    const t0 = performance.now();
     if (loop && loop[1] > loop[0] && x < loop[1]) {
       const [a, b] = loop;
       const dur = (b - a) / v;
       if (x >= a) {
-        const an = this.el.animate([tr(a), tr(b)], { duration: dur, iterations: Infinity, easing: 'linear' });
         const off = (x - a) / v;
-        an.startTime = performance.now() - off;
-        this.anims = [an];
+        this.anims = go([tr(a), tr(b)], { duration: dur, iterations: Infinity, easing: 'linear' });
+        for (const an of this.anims) an.startTime = t0 - off;
         this.plan = { kind: 'loop', v, loop, a, dur, x0: x, lead: -off };
       } else {
         // before the loop: run up to its end, then loop forever (the hand-over is seamless)
         const lead = (b - x) / v;
-        const run = this.el.animate([tr(x), tr(b)], { duration: lead, easing: 'linear' });
-        const lp = this.el.animate([tr(a), tr(b)], { duration: dur, delay: lead, iterations: Infinity, easing: 'linear' });
-        run.startTime = lp.startTime = performance.now();
-        this.anims = [run, lp];
+        const run = go([tr(x), tr(b)], { duration: lead, easing: 'linear' });
+        const lp = go([tr(a), tr(b)], { duration: dur, delay: lead, iterations: Infinity, easing: 'linear' });
+        this.anims = [...run, ...lp]; // the last one is a loop, which at() reads
+        for (const an of this.anims) an.startTime = t0;
         this.plan = { kind: 'lead', v, loop, a, dur, x0: x, lead };
       }
     } else {
       const ms = 8000;
-      const an = this.el.animate([tr(x), tr(x + v * ms)], { duration: ms, easing: 'linear', fill: 'forwards' });
-      an.startTime = performance.now();
-      this.anims = [an];
+      this.anims = go([tr(x), tr(x + v * ms)], { duration: ms, easing: 'linear', fill: 'forwards' });
+      for (const an of this.anims) an.startTime = t0;
       this.plan = { kind: 'line', v, loop, x0: x, ms };
     }
   }
@@ -106,6 +107,7 @@ export function toast(msg, type = 'info', ms = 3600) {
   const host = document.getElementById('toast');
   const d = el('div', 'toast-item ' + type);
   const sym = { success: 'check', error: 'alert' }[type];
+  if (sym) haptic(type === 'error' ? 'reject' : 'confirm');
   if (sym) { d.innerHTML = icon(sym); d.classList.add('with-icon'); }
   d.append(msg);
   host.append(d);

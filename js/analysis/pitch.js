@@ -82,6 +82,54 @@ export function pitchTrack(x, sr, { minF = 70, maxF = 1100, hop = 0.01 } = {}) {
   return { frames, hop: H / fs };
 }
 
+// The pitch of a short buffer right now, for showing it live (not for finding notes): YIN on a
+// copy cut down to ~12 kHz, which is plenty for a voice and costs well under a millisecond.
+// Returns Hz, or 0 when it is too quiet or not a clear note. Reuses its buffers: no garbage.
+let lpY = new Float32Array(0), lpD = new Float32Array(0);
+export function livePitch(x, sr, { minF = 75, maxF = 1000 } = {}) {
+  const r = Math.max(1, Math.round(sr / 12000));
+  const n = Math.floor(x.length / r);
+  if (lpY.length < n) lpY = new Float32Array(n);
+  const y = lpY;
+  let e = 0;
+  for (let j = 0; j < n; j++) {
+    let s = 0;
+    for (let k = 0; k < r; k++) s += x[j * r + k];
+    y[j] = s / r;
+    e += y[j] * y[j];
+  }
+  if (Math.sqrt(e / n) < 0.008) return 0;
+  const fs = sr / r;
+  const minTau = Math.max(2, Math.floor(fs / maxF));
+  const maxTau = Math.min(Math.ceil(fs / minF), Math.floor(n / 2));
+  const W = n - maxTau - 2;
+  if (W < 32) return 0;
+  if (lpD.length < maxTau + 2) lpD = new Float32Array(maxTau + 2);
+  const cm = lpD;
+  let run = 0;
+  for (let tau = 1; tau <= maxTau + 1; tau++) {
+    let sum = 0;
+    for (let j = 0; j < W; j++) {
+      const dd = y[j] - y[j + tau];
+      sum += dd * dd;
+    }
+    run += sum;
+    cm[tau] = run > 0 ? (sum * tau) / run : 1;
+  }
+  let tau = -1;
+  for (let t = minTau; t <= maxTau; t++) {
+    if (cm[t] < 0.15) {
+      while (t + 1 <= maxTau && cm[t + 1] < cm[t]) t++;
+      tau = t;
+      break;
+    }
+  }
+  if (tau < 0) return 0;
+  const a = cm[tau - 1], b = cm[tau], c = cm[tau + 1];
+  const den = a - 2 * b + c;
+  return fs / (Math.abs(den) > 1e-9 ? tau + (0.5 * (a - c)) / den : tau);
+}
+
 // Turn a pitch track into notes {t (sec), d (sec), p (midi)}.
 export function framesToNotes(frames, hop, { minDur = 0.09, maxGapFill = 0.05 } = {}) {
   if (!frames.length) return [];

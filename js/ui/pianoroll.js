@@ -60,7 +60,7 @@ export class PianoRoll {
     const H = (this.hi - this.lo) * this.rowH;
     const g = setupCanvas(this.cv, W, H);
     const rh = this.rowH, kw = this.kw, P = this.ppb;
-    g.font = '9px system-ui, sans-serif';
+    g.font = '9px Inter, system-ui, sans-serif';
     g.textBaseline = 'middle';
     for (let p = this.lo; p < this.hi; p++) {
       const y = (this.hi - 1 - p) * rh;

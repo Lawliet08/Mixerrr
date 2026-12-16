@@ -9,6 +9,7 @@ import { getPeaks } from '../audio/peaks.js';
 import { el, esc, setupCanvas, setMeter, Glide } from './dom.js';
 import * as C from '../controller.js';
 import { icon } from './icons.js';
+import { haptic } from './haptics.js';
 
 const cssPx = (name, d) => parseInt(getComputedStyle(document.documentElement).getPropertyValue(name)) || d;
 const rowH = () => cssPx('--row-h', 76);
@@ -19,7 +20,7 @@ const MAGIC = icon('magic');
 
 const scroller = document.getElementById('arrange');
 const inner = document.getElementById('arrange-inner');
-let playheadEl, loopEl, shadeEl, rulerCanvas;
+let playheadEl, headEl, loopEl, shadeEl, rulerCanvas;
 const meters = new Map();
 
 const ppb = () => store.ui.ppb;
@@ -63,7 +64,8 @@ function render() {
   rulerCanvas = el('canvas');
   loopEl = el('div', 'loop-region');
   loopEl.title = 'Loop region: drag to move, drag the edges to resize';
-  ruler.append(rulerCanvas, loopEl);
+  headEl = el('div', 'playhead-head');
+  ruler.append(rulerCanvas, loopEl, headEl);
   rr.append(ruler);
   inner.append(rr);
 
@@ -74,7 +76,7 @@ function render() {
 
   shadeEl = el('div', 'loop-shade');
   playheadEl = el('div', 'playhead');
-  glide = new Glide(playheadEl);
+  glide = new Glide(playheadEl, headEl);
   inner.append(shadeEl, playheadEl);
   drawRuler(beats);
   updateLoop();
@@ -151,6 +153,12 @@ function drawClip(d, t, c) {
   }
   g.setLineDash([]);
   const top = 17, H = h - top - 3;
+  const pill = (x, y, w, hh) => {
+    if (!g.roundRect) return g.fillRect(x, y, w, hh);
+    g.beginPath();
+    g.roundRect(x, y, w, hh, Math.min(2.5, w / 2, hh / 2));
+    g.fill();
+  };
   if (t.kind === 'audio') {
     const pk = getPeaks(c.bufferId);
     if (!pk) {
@@ -162,7 +170,14 @@ function drawClip(d, t, c) {
     const mid = top + H / 2;
     const span = Math.max(1, Math.ceil(((60 / eb / P) * pk.sr) / pk.per));
     const gain = c.gain ?? 1;
-    g.fillStyle = 'rgba(255,255,255,0.8)';
+    // the wave in a light shade of the track's colour, brightest in the middle
+    const fill = g.createLinearGradient(0, top, 0, top + H);
+    fill.addColorStop(0, tint(t.color, 0.55, 0.7));
+    fill.addColorStop(0.5, tint(t.color, 0.85, 0.95));
+    fill.addColorStop(1, tint(t.color, 0.55, 0.7));
+    g.fillStyle = 'rgba(255,255,255,0.14)';
+    g.fillRect(0, Math.round(mid), w, 1);
+    g.fillStyle = fill;
     for (let x = 0; x < w; x++) {
       const cb = mod(o + x / P, L);
       const i0 = Math.floor(((cb * 60) / eb) * pk.sr / pk.per);
@@ -174,10 +189,14 @@ function drawClip(d, t, c) {
     return;
   }
   const notes = clipNotes(c, 0, c.length);
-  g.fillStyle = 'rgba(255,255,255,0.85)';
+  // notes as small rounded bars in a light shade of the track's colour; softer notes are fainter
+  g.fillStyle = tint(t.color, 0.8, 1);
   if (t.kind === 'drums') {
     const rh = H / DRUM_NAMES.length;
-    for (const n of notes) g.fillRect(n.x * P, top + n.p * rh, Math.max(2, Math.min(n.d, 0.2) * P), Math.max(1, rh - 1));
+    for (const n of notes) {
+      g.globalAlpha = 0.45 + 0.55 * Math.min(1, n.v);
+      pill(n.x * P, top + n.p * rh, Math.max(2, Math.min(n.d, 0.2) * P), Math.max(1, rh - 1));
+    }
   } else {
     if (!c.notes.length) return;
     let lo = Math.min(...c.notes.map((n) => n.p)), hi = Math.max(...c.notes.map((n) => n.p));
@@ -187,8 +206,19 @@ function drawClip(d, t, c) {
       hi += pad;
     }
     const rh = H / (hi - lo + 1);
-    for (const n of notes) g.fillRect(n.x * P, top + (hi - n.p) * rh, Math.max(2, n.d * P - 1), Math.max(2, rh - 1));
+    for (const n of notes) {
+      g.globalAlpha = 0.45 + 0.55 * Math.min(1, n.v);
+      pill(n.x * P, top + (hi - n.p) * rh, Math.max(2, n.d * P - 1), Math.max(2, rh - 1));
+    }
   }
+  g.globalAlpha = 1;
+}
+
+// '#rrggbb' mixed with white (k = how much white), as an rgba() colour
+function tint(hex, k, a) {
+  const n = parseInt(String(hex).slice(1, 7), 16) || 0xffffff;
+  const m = (v) => Math.round(v + (255 - v) * k);
+  return `rgba(${m(n >> 16)}, ${m((n >> 8) & 255)}, ${m(n & 255)}, ${a})`;
 }
 
 function drawRuler(beats) {
@@ -197,7 +227,7 @@ function drawRuler(beats) {
   const g = setupCanvas(rulerCanvas, w, RULER_H);
   const barPx = P * bpb;
   const step = barPx >= 40 ? 1 : barPx >= 20 ? 2 : barPx >= 10 ? 4 : 8;
-  g.font = '11px system-ui, sans-serif';
+  g.font = '11px Inter, system-ui, sans-serif';
   g.textBaseline = 'bottom';
   for (let b = 0; b <= beats; b++) {
     const x = Math.round(b * P) + 0.5;
@@ -330,6 +360,7 @@ function dragClip(e0, track, clip, ce, mode, beat0) {
   const minLen = Math.min(store.ui.snap || 0.25, 1) || 0.25;
   let moved = false;
   let cur = track;
+  let felt = `${clip.start}:${clip.length}`; // a tick each time the clip snaps to a new spot
   const compatible = (a, b) => a.kind === b.kind;
 
   const onMove = (ev) => {
@@ -371,6 +402,8 @@ function dragClip(e0, track, clip, ce, mode, beat0) {
     }
     positionClip(ce, clip);
     if (mode !== 'move') drawClip(ce, cur, clip);
+    const now = `${clip.start}:${clip.length}`;
+    if (now !== felt) { felt = now; haptic('tick'); }
   };
   const onUp = () => {
     window.removeEventListener('pointermove', onMove);
